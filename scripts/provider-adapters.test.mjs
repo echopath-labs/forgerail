@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { spawn } from "node:child_process";
@@ -506,14 +506,19 @@ test("the subprocess runner enforces the request's remaining timeout with a loca
 test("the subprocess deadline terminates a direct child that ignores SIGTERM", () => {
   const root = workspace(); const fakeBin = resolve(root, "fake-bin"); mkdirSync(fakeBin);
   const fakeGh = resolve(fakeBin, "gh"); const ready = resolve(root, "ready");
-  // Allow this fixture's interpreter to install its handler before testing
-  // termination. The late fallback still cannot satisfy the elapsed guard;
-  // product deadlines are unchanged and the 50ms deadline case stays above.
-  writeFileSync(fakeGh, `#!${process.execPath}\nprocess.on('SIGTERM', () => {});\nrequire('node:fs').writeFileSync(${JSON.stringify(ready)}, 'ready');\nsetTimeout(() => { console.log('expected-user'); process.exit(0); }, 10000);\n`); chmodSync(fakeGh, 0o755);
+  // gh api ... starts the system shell with "api" as its script in the
+  // observed workspace. Only test the deadline after fixture setup, without
+  // launching a freshly generated executable or relying on Node module mode.
+  symlinkSync("/bin/sh", fakeGh);
+  writeFileSync(resolve(root, "api"), `trap '' TERM
+printf ready > "$FIXTURE_READY" || exit 1
+printf '%s\\n' expected-user
+exec /bin/sleep 10
+`);
   const value = declaration({ ...base, providerId: "github", adapterId: "github-cli-api", operationIds: ["git.push"], locator: { kind: "provider-native", providerId: "github", coordinates: { host: "github.com" } } });
   const requestBudget = createProviderObservationBudget({ timeoutMs: 3000 });
   const start = performance.now();
-  const result = observeProjectProfileBindings({ workspace: root, declaration: value, operationId: "git.push", targetId: "repo:test", executionContextIdentity: context(root), observedAt, requestBudget, environment: { PATH: fakeBin } });
+  const result = observeProjectProfileBindings({ workspace: root, declaration: value, operationId: "git.push", targetId: "repo:test", executionContextIdentity: context(root), observedAt, requestBudget, environment: { PATH: fakeBin, FIXTURE_READY: ready } });
   const elapsed = performance.now() - start;
   assert.equal(existsSync(ready), true, "fake provider installed its SIGTERM handler before the deadline");
   assert.equal(result.providerCalls, 1);
