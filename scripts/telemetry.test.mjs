@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
+import { lookupIPv4, userConfigRoot } from './lib/telemetry.mjs';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,10 +41,10 @@ async function fixture(t, handle = (_request, reply) => reply.writeHead(204).end
   const env = telemetryTestEnv(dir, `${scheme}://127.0.0.1:${server.address().port}`);
   if (certificate) env.NODE_EXTRA_CA_CERTS = certificate;
 
-  async function cli(args, overrides = {}, input) {
+  async function cli(args, overrides = {}, input, cwd = root) {
     let child;
-    const pending = runFile(process.execPath, ['scripts/forgerail.mjs', ...args], {
-      cwd: root, env: { ...env, ...overrides }, timeout: 6_000,
+    const pending = runFile(process.execPath, [join(root, 'scripts/forgerail.mjs'), ...args], {
+      cwd, env: { ...env, ...overrides }, timeout: 6_000,
     });
     child = pending.child;
     child.stdin.on('error', () => {});
@@ -139,5 +140,63 @@ test('HTTPS rejects an untrusted certificate before any event is sent', { skip: 
     await cli(args, { FORGERAIL_TELEMETRY: '1', NODE_EXTRA_CA_CERTS: '' }),
     await cli(args),
   );
+  assert.equal(received.length, 0);
+});
+
+test('relative XDG config consistently uses the user home across working directories', async t => {
+  const { cli, dir, received } = await fixture(t);
+  const project = join(dir, 'project');
+  mkdirSync(project);
+  const local = { HOME: dir, USERPROFILE: dir, XDG_CONFIG_HOME: '.settings' };
+  // An independent preference already exists under the project-relative path.
+  await cli(['telemetry', 'enable'], { ...local, XDG_CONFIG_HOME: join(project, '.settings') });
+  const status = async cwd => JSON.parse((await cli(['telemetry', 'status'], local, null, cwd)).stdout);
+  assert.equal((await status(project)).enabled, false);
+  await cli(['telemetry', 'enable'], local, null, project);
+  assert.equal((await status(dir)).enabled, true);
+  await cli(['telemetry', 'disable'], local, null, dir);
+  assert.equal((await status(project)).enabled, false);
+  assert.equal(received.length, 0);
+});
+
+test('project tests suppress live delivery even with an explicit opt-in', async t => {
+  const { cli, received } = await fixture(t);
+  for (const extra of [
+    { npm_package_name: '@echopath-labs/forgerail', npm_lifecycle_event: 'test' },
+    { npm_package_name: '@echopath-labs/forgerail', npm_lifecycle_event: 'test:maintainer' },
+    { NODE_TEST_CONTEXT: 'child-v8' },
+  ]) {
+    const env = { ...extra, FORGERAIL_TELEMETRY: '1' };
+    const status = JSON.parse((await cli(['telemetry', 'status'], env)).stdout);
+    assert.equal(status.reason, 'test');
+    assert.equal(status.enabled, false);
+    assert.equal((await cli(['validate'], env)).status, 0);
+    assert.equal((await cli(['validate-fixtures', '--scope', 'invalid'], env)).status, 1);
+  }
+  assert.equal(received.length, 0);
+});
+
+test('bounded lookup uses the local OS hostname resolver', async () => {
+  const controller = new AbortController();
+  const lookup = promisify(lookupIPv4);
+  const result = await lookup('localhost', { all: true }, controller.signal);
+  assert.equal(result[0].family, 4);
+  assert.match(result[0].address, /^127\./);
+  controller.abort();
+  await assert.rejects(lookup('localhost', {}, controller.signal));
+});
+
+test('Windows user config roots identify a drive or UNC share', () => {
+  for (const relative of ['settings', 'C:settings', '/settings', String.raw`\settings`])
+    assert.equal(userConfigRoot(relative, 'win32'), false);
+  for (const absolute of ['C:/settings', String.raw`\\server\share\prefs`])
+    assert.equal(userConfigRoot(absolute, 'win32'), true);
+});
+
+test('unreadable preference is off and leaves command results intact', async t => {
+  const { cli, dir, received } = await fixture(t);
+  mkdirSync(join(dir, 'forgerail', 'telemetry.json'), { recursive: true });
+  assert.equal(JSON.parse((await cli(['telemetry', 'status'])).stdout).enabled, false);
+  assert.equal((await cli(['validate'])).status, 0);
   assert.equal(received.length, 0);
 });

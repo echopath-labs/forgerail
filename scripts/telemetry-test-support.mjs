@@ -10,7 +10,7 @@ export function telemetryTestEnv(configDir, loopbackOrigin) {
   const env = { ...process.env, XDG_CONFIG_HOME: configDir };
   for (const key of [
     'FORGERAIL_TELEMETRY', 'FORGERAIL_TELEMETRY_ENDPOINT', 'FORGERAIL_TELEMETRY_PROJECT_TOKEN',
-    'FORGERAIL_COLLECTOR_PROJECT_TOKEN', 'DO_NOT_TRACK', 'CI', 'NODE_OPTIONS',
+    'FORGERAIL_COLLECTOR_PROJECT_TOKEN', 'DO_NOT_TRACK', 'CI', 'NODE_OPTIONS', 'NODE_TEST_CONTEXT', 'npm_lifecycle_event',
     'NODE_EXTRA_CA_CERTS', 'NODE_TLS_REJECT_UNAUTHORIZED',
   ]) delete env[key];
   return { ...env, NODE_OPTIONS: preloadOption, FORGERAIL_TEST_COLLECTOR: loopbackOrigin };
