@@ -10,8 +10,19 @@ Default to Analyze First, read-only operation, and `medium` risk.
 
 ## Choose the assessment
 
-For engineering paradigm planning, refactor assessment, or drift against accepted
-project choices, read [engineering paradigm guidance](references/engineering-paradigm.md).
+Before loading the built-in paradigm reference below, check the exact owner root
+for `.forgerail/project-profile.json`. If that active declaration contains a
+`practice.selected.architecture-audit` claim, run
+`forgerail practice active --workspace <owner> --purpose architecture-audit --operation <operation>`
+for the intended operation (normally `architecture.audit`). Clarify ambiguous scope first.
+Use `practice resolve` when independent workspace identity evidence is required. When it returns `selected`, follow its verified guidance in place of
+`references/engineering-paradigm.md` rather than loading both together. If
+`unresolved`, report that override gap and do not silently fall back. When
+absent or `unselected`, read [engineering paradigm guidance](references/engineering-paradigm.md)
+for engineering paradigm planning, refactor assessment, or drift against accepted
+project choices. Read-only, evidence-backed, and authorization boundaries below
+cannot be relaxed by any custom Practice text.
+
 For capability-owner duplication, use the convergence audit below. Combine them
 only when the requested outcome needs both; a paradigm assessment need not
 produce the full duplication report. Ordinary implementation does not require

@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "candidateType": "openai-universal-plugin-directory",
   "submissionType": "skills_only",
-  "status": "local_0114_candidate",
+  "status": "local_020_candidate",
   "approval": {
     "type": "submission_approval",
     "status": "not_granted"
@@ -16,7 +16,7 @@
   },
   "plugin": {
     "id": "forgerail",
-    "version": "0.1.14",
+    "version": "0.2.0",
     "manifest": ".codex-plugin/plugin.json",
     "skills": [
       "forgerail",
@@ -103,8 +103,8 @@
   },
   "releaseNotes": {
     "state": "candidate",
-    "path": "./directory/release-notes-0.1.14.md",
-    "value": "ForgeRail 0.1.14: Optional CLI command-completion telemetry through the ForgeRail HTTPS collector, off by default. Publication status is recorded by npm and the versioned GitHub Release. Directory submission remains deferred and unapproved."
+    "path": "./directory/release-notes-0.2.0.md",
+    "value": "ForgeRail 0.2.0: Optional project-scoped engineering practice revisions. Publication status is recorded by npm and the versioned GitHub Release. Directory submission remains deferred and unapproved."
   },
   "evaluationFile": "./directory/evaluations.json",
   "unresolvedGates": [

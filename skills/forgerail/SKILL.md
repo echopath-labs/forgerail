@@ -18,9 +18,22 @@ simple command output, and exploration that changes no project state. An explici
 read-only diagnosis remains available without starting implementation governance.
 
 After Core activation for applicable engineering work, check the exact owner root
-for `.forgerail/project-profile.json`. When it exists, read that active declaration
-and only the declared sources and claims applicable to the intended operation before
-composing the effective Profile. Do not discover candidate files, search parent or
+for `.forgerail/project-profile.json` with a filesystem check. If absent, skip all Practice CLI
+calls and use the built-in references below. When present, read that declaration
+and resolve only the sources and claims applicable to the intended operation.
+For active `practice.selected.<purpose>` claims, the CLI reads and verifies the
+snapshot: do not open project Practice snapshots or recompute their hashes.
+Before opening any scenario reference, run `forgerail practice active --workspace <owner> --summary true` alone.
+Determine the operation from the user's task or an applicable project requirement.
+The summary lists available selections. Fetch a body only for an operation the task requires:
+`forgerail practice active --workspace <owner> --purpose <purpose> --operation <operation>`
+(use `practice resolve` when independent identity evidence is required).
+Reporting or exporting the outcome stays within the current operation. Fetch another body only for a separately required operation. Use the built-in reference for an unselected pair.
+If the operation is unclear, clarify its scope before reading a body.
+Use the selected text instead of its replaced Reference. If unresolved, pause
+only affected actions; do not silently fall back. For other applicable claims,
+follow the existing source-resolution rules when composing the effective Profile.
+Do not discover candidate files, search parent or
 sibling workspaces, or load the Project Profile merely because a casual, simple, or
 unrelated read-only task is being answered. Absence keeps the ordinary Core workflow
 unchanged. Invalid or unresolved required declarations are evidence to explain and
@@ -82,8 +95,7 @@ Reuse the user's existing valid authorization for the same action and scope.
 Prepare a concrete proposal before asking for any missing authorization. A task
 Envelope or Receipt can be expressed in the conversation and existing project
 records; do not require new JSON files, a second task history, or a new record
-system. Read the relevant reference below at its trigger, not all references at
-startup.
+system. The reference links below are defaults. When a selection applies, read only the verified override.
 
 ## Engineering Effort
 
@@ -141,7 +153,7 @@ the concrete choice, recommendation, and why input is necessary. Report the actu
 blocker and completed checks; do not present ordinary remaining authorized work
 as a reason to hand control back to the user.
 
-| Trigger | Required reference |
+| Trigger | Default reference |
 | --- | --- |
 | New machine, standalone clone, external worktree, or missing required policy / Plugin | [Portable entry and recovery](references/portable-entry.md) |
 | Before non-trivial edits; branch, commit, merge, push or closeout | [Git lifecycle](references/git-lifecycle.md) |

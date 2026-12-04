@@ -1,0 +1,19 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('studio', {
+  bootstrap: () => ipcRenderer.invoke('studio:bootstrap'),
+  listStandards: () => ipcRenderer.invoke('studio:listStandards'),
+  readStandard: id => ipcRenderer.invoke('studio:readStandard', id),
+  listLibrary: () => ipcRenderer.invoke('studio:listLibrary'),
+  readPractice: id => ipcRenderer.invoke('studio:readPractice', id),
+  derive: payload => ipcRenderer.invoke('studio:derive', payload),
+  setLanguage: value => ipcRenderer.invoke('studio:language', value),
+  save: payload => ipcRenderer.invoke('studio:save', payload),
+  pickLibrary: () => ipcRenderer.invoke('studio:pickLibrary'),
+  pickWorkspace: () => ipcRenderer.invoke('studio:pickWorkspace'),
+  workspaceStatus: () => ipcRenderer.invoke('studio:workspaceStatus'),
+  previewAdopt: payload => ipcRenderer.invoke('studio:previewAdopt', payload),
+  applyAdopt: payload => ipcRenderer.invoke('studio:applyAdopt', payload),
+  previewWithdraw: payload => ipcRenderer.invoke('studio:previewWithdraw', payload),
+  applyWithdraw: payload => ipcRenderer.invoke('studio:applyWithdraw', payload),
+});

@@ -11,7 +11,7 @@ const compareText = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 export const projectProfilePath = ".forgerail/project-profile.json";
 export const projectProfileResolverVersion = "project-profile-resolver-v1";
 
-const sourcePrecedence = {
+export const projectSourcePrecedence = Object.freeze({
   // A project-owned declaration cannot promote itself to platform authority.
   "platform-policy": "project-record",
   instructions: "workspace-instructions",
@@ -22,7 +22,7 @@ const sourcePrecedence = {
   "decision-record": "project-record",
   "structured-profile": "project-record",
   other: "documentation",
-};
+});
 
 function canonicalValue(value) {
   if (Array.isArray(value)) return value.map(canonicalValue);
@@ -135,8 +135,8 @@ export function verifyProjectWorkspaceIdentity(workspace, workspaceIdentity, { r
   return workspaceIdentity;
 }
 
-export function loadProjectProfile({ workspace, workspaceIdentity, computedAt = new Date().toISOString(), discoverySnapshot = null }) {
-  const discovery = discoverySnapshot ?? discoverProjectProfile(workspace);
+export function loadProjectProfile({ workspace, workspaceIdentity, computedAt = new Date().toISOString(), discoverySnapshot = null, practiceOperation = null }) {
+  let discovery = discoverySnapshot ?? discoverProjectProfile(workspace);
   if (discovery.status !== "discovered") return discovery;
   let requestedRoot;
   try { requestedRoot = realpathSync(resolve(workspace)); }
@@ -146,6 +146,22 @@ export function loadProjectProfile({ workspace, workspaceIdentity, computedAt = 
   catch (error) { return invalid(discovery.workspace, error.message); }
   if (workspaceIdentity.workspaceIdentityId !== discovery.declaration.workspaceIdentityId) return invalid(discovery.workspace, "Project Profile Workspace Identity does not match the observed owner");
 
+  // Preserve ordinary Profiles. For an operation-scoped consumer, leave other
+  // managed practice snapshots unopened, retaining explicit binding dependencies.
+  if (practiceOperation) {
+    const d = discovery.declaration;
+    const bindingClaims = new Set(d.resourceBindings.flatMap(binding => binding.expectedIdentityClaimIds));
+    const inactive = new Set(d.sources.filter(source => {
+      if (!/^source:practice-[a-f0-9]{32}$/.test(source.sourceId)) return false;
+      const claims = d.claims.filter(claim => claim.sourceId === source.sourceId);
+      return claims.some(claim => claim.ruleKey.startsWith("practice.selected.")) &&
+        claims.every(claim => !claim.operationIds.includes(practiceOperation) && !bindingClaims.has(claim.claimId));
+    }).map(source => source.sourceId));
+    if (inactive.size) discovery = {...discovery, declaration:{...d,
+      sources:d.sources.filter(source => !inactive.has(source.sourceId)),
+      claims:d.claims.filter(claim => !inactive.has(claim.sourceId)),
+    }};
+  }
   const confirmedSourceDigests = {};
   const sourceState = new Map();
   let remainingSourceBytes = 16 * 1024 * 1024;
@@ -214,7 +230,7 @@ export function loadProjectProfile({ workspace, workspaceIdentity, computedAt = 
       sourceKind: source.sourceKind,
       locator: source.locator,
       ownerId: discovery.declaration.profileId,
-      precedenceClass: sourcePrecedence[source.sourceKind],
+      precedenceClass: projectSourcePrecedence[source.sourceKind],
       applicabilityScope: applicabilityScope.length ? applicabilityScope : ["workspace"],
       workspaceRelationshipIds: [...discovery.declaration.workspaceRelationshipIds].sort(),
       observationStatus: sourceObserved ? "observed" : "unverified",
@@ -232,7 +248,7 @@ export function loadProjectProfile({ workspace, workspaceIdentity, computedAt = 
         sourceId: claim.sourceId,
         ruleKey: claim.ruleKey,
         normalizedValue: claim.normalizedValue,
-        precedenceClass: sourcePrecedence[source.sourceKind],
+        precedenceClass: projectSourcePrecedence[source.sourceKind],
         applicabilityScope: [...claim.operationIds].sort(),
         observationPoint: `${source.locator}#${pointer.observationPoint}`,
         status: confirmed ? "confirmed" : "requires-confirmation",

@@ -99,6 +99,10 @@ function publicLayoutFixture(sourceRoot = root) {
       resolve(publicRoot, ".agents/plugins/marketplace.json"),
     );
     rmSync(resolve(publicRoot, "marketplace"), { recursive: true, force: true });
+    mkdirSync(resolve(publicRoot, "studio"));
+    for (const file of bundleModule.studioFiles) {
+      cpSync(resolve(sourceRoot, "../../studio", file), resolve(publicRoot, "studio", file));
+    }
     for (const name of externalPluginNames) {
       cpSync(resolve(sourceRoot, "..", name), resolve(publicRoot, "plugins", name), { recursive: true, dereference: false });
     }
@@ -109,7 +113,7 @@ function publicLayoutFixture(sourceRoot = root) {
 function privateLayoutFixture(sourceRoot = root) {
   if (isPrivateLayout(sourceRoot)) return sourceRoot;
   const ownerRoot = temporary("forgerail-private-owner-");
-  const privateRoot = resolve(ownerRoot, "forgerail");
+  const privateRoot = resolve(ownerRoot, "plugins/forgerail");
   cpSync(sourceRoot, privateRoot, { recursive: true, dereference: false });
   mkdirSync(resolve(privateRoot, "marketplace/.agents/plugins"), { recursive: true });
   cpSync(
@@ -118,9 +122,10 @@ function privateLayoutFixture(sourceRoot = root) {
   );
   rmSync(resolve(privateRoot, ".agents"), { recursive: true, force: true });
   for (const name of externalPluginNames) {
-    cpSync(resolve(sourceRoot, "plugins", name), resolve(ownerRoot, name), { recursive: true, dereference: false });
+    cpSync(resolve(sourceRoot, "plugins", name), resolve(ownerRoot, "plugins", name), { recursive: true, dereference: false });
   }
   rmSync(resolve(privateRoot, "plugins"), { recursive: true, force: true });
+  renameSync(resolve(privateRoot, "studio"), resolve(ownerRoot, "studio"));
   return privateRoot;
 }
 

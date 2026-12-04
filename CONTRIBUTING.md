@@ -23,7 +23,7 @@ Search existing issues first. Do not include credentials, private project memory
 
 ## Development setup
 
-From a ForgeRail source checkout, use Node.js 22 or newer for deterministic validation and fixtures:
+From a ForgeRail source checkout, use Node.js 22.13+ within 22.x, or Node.js 23.4.0 or newer for deterministic validation and fixtures:
 
 ```bash
 npm ci
