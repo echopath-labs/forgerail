@@ -353,7 +353,7 @@ function validatePlugin() {
   const manifestPath = resolve(root, ".codex-plugin/plugin.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   if (manifest.name !== "forgerail") errors.push("Plugin name must be forgerail");
-  if (manifest.version !== "0.1.14") errors.push("Plugin version must be 0.1.14");
+  if (manifest.version !== "0.2.0") errors.push("Plugin version must be 0.2.0");
   if (manifest.license !== "Apache-2.0") errors.push("Plugin license must be Apache-2.0");
   const expectedSkills = ["architecture-convergence-audit", "forgerail", "forgerail-workspace-diagnosis", "workspace-health-review"];
   const actualSkills = readdirSync(resolve(root, "skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
@@ -850,7 +850,7 @@ if (command === "telemetry") {
   else {
     const observedAt = new Date().toISOString();
     const workspaceIdentity = ownerWorkspaceIdentity(arg("--workspace-identity"), workspace, discovered.declaration.workspaceIdentityId);
-    const profile = loadProjectProfile({ workspace, workspaceIdentity, computedAt: observedAt, discoverySnapshot: discovered });
+    const profile = loadProjectProfile({ workspace, workspaceIdentity, computedAt: observedAt, discoverySnapshot: discovered, practiceOperation: operationId });
     const executionContext = executionContextIdentity(workspaceIdentity, operationId, targetId, observedAt);
     const providerObservation = observeProjectProfileBindings({ workspace, declaration: discovered.declaration, operationId, targetId, executionContextIdentity: executionContext, workspaceRelationships, relatedWorkspaceIdentities, observedAt });
     const profileStatus = profile.status;
@@ -879,7 +879,7 @@ if (command === "telemetry") {
     if (operationId === null) fail("adopted Project Profile branch checks require --operation and --target to evaluate action dependencies");
     const observedAt = new Date().toISOString();
     const workspaceIdentity = ownerWorkspaceIdentity(arg("--workspace-identity"), workspace, discovery.declaration.workspaceIdentityId);
-    loadedProfile = loadProjectProfile({ workspace, workspaceIdentity, computedAt: observedAt, discoverySnapshot: discovery });
+    loadedProfile = loadProjectProfile({ workspace, workspaceIdentity, computedAt: observedAt, discoverySnapshot: discovery, practiceOperation: operationId });
     // Branch observation is strictly local. Required provider dependencies stay
     // unverified rather than causing an implicit network request or authorization.
     providerObservation = { bindings: discovery.declaration.resourceBindings.map(binding => ({
@@ -938,6 +938,11 @@ if (command === "telemetry") {
     ...args("--pack-manifest").map((path) => readJson(resolve(path))),
   ];
   const result = createLaunchContract(effectiveProfile, readJson(resolve(envelope)), hostAgent, manifests); emit(result); if (!result.valid) process.exitCode = 1;
+} else if (command === "practice") {
+  const { practiceCommand } = await import("./practice.mjs");
+  const result = await practiceCommand(root, process.argv.slice(3));
+  emit(result);
+  if (result.valid === false) process.exitCode = 1;
 } else if (command === "outcome-gate") {
   await import("./outcome-gate.mjs");
 } else if (command === "verify-receipt") {
@@ -953,5 +958,5 @@ if (command === "telemetry") {
     process.exitCode=1;
   }
 } finally {
-  await sendCommandFinished(command, process.exitCode ?? 0);
+  if (command !== "practice") await sendCommandFinished(command, process.exitCode ?? 0);
 }

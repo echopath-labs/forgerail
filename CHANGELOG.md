@@ -4,6 +4,11 @@
 
 No shipping changes yet.
 
+## 0.2.0
+
+- Manage nine official practices and editable derivatives in a personal Markdown library. Adopt and revoke fixed revisions by project scope.
+- Read the active summary and load the selected practice for the current operation. See the [release notes](docs/release-0.2.0.md).
+
 ## 0.1.14
 
 - Add optional CLI command-completion telemetry through the ForgeRail HTTPS collector.

@@ -1,6 +1,6 @@
 # ForgeRail Privacy Notice
 
-Applies to ForgeRail 0.1.14
+Applies to ForgeRail 0.2.0
 
 ForgeRail is a Skills-only Agent Plugin with a separately invoked CLI. Skills do not collect telemetry. After explicit opt-in, the CLI sends the command name, package version and exit result to the ForgeRail HTTPS collector hosted by Vercel. The collector forwards those fields to PostHog US Cloud with a random ID per event. Telemetry is off by default. The PostHog token stays on the server. Vercel can observe the source IP at the connection layer. The collector does not forward the client IP or request headers to PostHog. See [telemetry controls, fields and network/IP limits](docs/telemetry.md). No user content, persistent identity or Person Profile is collected.
 

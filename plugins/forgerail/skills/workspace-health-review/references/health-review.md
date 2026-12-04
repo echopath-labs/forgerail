@@ -1,8 +1,8 @@
 # Workspace Health Review Reference
 
-Use this reference to perform a workspace-level governance health review.
+Use this reference to perform a workspace-level governance health review (and, only after explicit user approval, a non-destructive convergence pass).
 
-The goal is not to collect every document. The goal is to identify whether a human or agent can safely understand, change, and resume work in the workspace.
+The goal is not to collect every document. The goal is to identify whether a human or agent can safely understand, verify, change, and resume work in the workspace without silent drift, broken consumer loops, or version-line regressions.
 
 ## Review Areas
 
@@ -130,6 +130,53 @@ Examples:
 - multiple rules describe different branch or release behavior;
 - stale active changes remain after completion;
 - onboarding requires reading too many files before doing safe work.
+
+### 7. Multi-Line Git Topology And Version-Line Integrity
+
+Do not rely solely on `git status` in the main checkout. Inspect the real physical topology and release lines:
+
+- Compare `git worktree list --porcelain` against every physical subdirectory under `.worktrees/` (or the repository's worktree container).
+- Flag **nested independent clones** (a subdirectory whose `.git` is a directory rather than a worktree pointer file, or whose `origin` chains to a local parent checkout), **stray non-Git artifact/trial directories** mixed into `.worktrees/`, and stale `prunable` worktree registrations.
+- Check whether the primary checkout is sitting on a stale feature branch behind `origin/main`, and check recent file `mtime` across active worktrees so active work is not missed.
+- Compare private `main`, independent release branches, public projections/mirrors, and published versions. Flag **version-line inversions**: for example, a P0/P1 security or privacy fix remaining uncommitted or unmerged in a side worktree while `main` keeps the old version number and merges next-version features or raised runtime requirements.
+- For every dirty worktree, build an explicit **unique-asset inventory** separating already-merged leftovers from unique uncommitted code, docs, or evidence before proposing any cleanup.
+
+### 8. End-to-End Consumer Loop And Rule-Extraction Fidelity
+
+When the workspace ships Agent-facing capabilities, CLI tools, rules, or summarized playbooks, verify real consumption instead of trusting unit tests or pre-wired fixtures alone:
+
+- **Trace five consumer breakpoints**:
+  1. *Natural discovery*: Does the normal entry (`SKILL.md`, `AGENTS.md`, or consumer entrypoint) route to the capability without the user naming internal commands?
+  2. *Invocation friction*: Does task-side usage require pre-creating synthetic identity files, long flag chains, or non-obvious arguments?
+  3. *Single-source override*: When a project customizes a default rule or scenario, is there a clear short-circuit so old and new guidance do not enter context together and fight?
+  4. *Verification honesty*: Separate deterministic checks from prose guidance, and distinguish configured, read, executed, and verified states.
+  5. *Startup context budget*: Prefer a compact summary/index on startup and load full guidance only when triggered.
+- **Check management vs consumer balance**: Flag premature heavy infrastructure (databases, desktop GUIs, multi-language polish) built before the core consumer loop passes an unprompted blind test.
+- **Audit summarized or translated AI rules against their authoritative source**: Verify that compression did not sand off sharp negative constraints (stopping conditions, anti-overengineering brakes, prohibitions on inferring end-to-end success from isolated components, anti-log-dumping hygiene, prohibitions on preparatory busywork to avoid blockers, and formatting-as-semantics warnings).
+- **Spot-check critical code edges and real test runs**: Inspect error/override/rollback branches and run representative checks to observe actual runtime behavior, skips, and execution time.
+
+## Non-Destructive Isolation Convergence Protocol (Only After Explicit Approval)
+
+Apply this protocol **only after** the read-only review is reported and the user explicitly authorizes convergence:
+
+1. **Freeze dirty states without data loss**: Keep existing dirty directories intact and publish a per-directory disposition table for unique uncommitted assets before touching anything.
+2. **Start from one clean official worktree**: Run `git fetch --prune`, prune only broken metadata (`git worktree prune`), and create a single clean convergence branch via `git worktree add` from the verified primary baseline; verify local Git author/committer identity.
+3. **Deliver cohesive batches by risk**:
+   - Batch 1: Backport missing P0/P1 security, privacy, or integrity fixes first.
+   - Batch 2: Fix concrete code defects and close consumer-loop friction or single-source override gaps.
+   - Batch 3: Record review findings, unique-asset inventories, and restored AI anti-pattern guardrails.
+   - Batch 4: Codify recurrence prevention (read-only hygiene checks, unprompted blind-test harnesses, concise `AGENTS.md` guardrails, and a clear next-turn handoff brief).
+4. **Respect acceptance gates without shortcutting**: If a change invalidates a release-pinned runtime acceptance hash (such as a fresh-session Core digest), do not blindly refresh the hash; isolate the change as a reviewable patch plus blind-test harness so the convergence branch stays green until real acceptance runs.
+5. **Keep external authorizations separate**: Report commits, executed checks, unchecked scope, and recovery entry; list push, PR, merge, release, publish, and old-directory deletion as explicit actions awaiting separate approval.
+
+## Anti-Pattern Guardrails And Stopping Conditions (AI Guardrails)
+
+- **Do not treat a clean main checkout or green unit tests as workspace health**: Hidden nested clones, unmerged security fixes, and broken consumer discovery often live outside the main branch.
+- **Do not claim natural Agent compliance from prompted or pre-wired fixtures**: A test whose prompt or `AGENTS.md` feeds internal commands or custom rules proves tool execution only, not natural discovery or adherence.
+- **Do not paper over a broken consumer loop by adding management or UI features**: Freeze GUI/storage expansion until the core consumer loop passes an unprompted blind test.
+- **Do not overwrite, stash, or delete pre-existing dirty worktrees to force cleanliness**: Inventory unique assets first and wait for explicit cleanup authorization.
+- **Do not expand a read-only review into edits, commits, pushes, or releases**: Stop after reporting evidence and proposed actions unless implementation or convergence is explicitly authorized.
+- **Stop at sufficient evidence**: Once findings are grounded in concrete paths/checks (or authorized convergence batches pass validation and handoff artifacts are recorded), stop without launching unbounded audits or unrelated refactors.
 
 ## Scoring Guidance
 

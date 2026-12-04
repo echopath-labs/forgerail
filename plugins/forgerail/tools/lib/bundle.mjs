@@ -26,6 +26,11 @@ const externalPluginNames = [
 ];
 const externalRoots = [".codex-plugin", "scripts", "skills"];
 const externalFiles = ["LICENSE", "NOTICE", "README.md", "README.zh-CN.md", "pack.json"];
+export const studioFiles = [
+  ".gitignore", "README.md", "acceptance.mjs", "catalog-translations.ts",
+  "editor.tsx", "index.html", "main.cjs", "package-lock.json", "package.json",
+  "preload.cjs", "studio.css", "tsconfig.json",
+];
 const maintainerRoots = [".github", "tools"];
 const deniedSegments = new Set([".git", ".hg", ".svn", "node_modules", "coverage", "dist", "build", ".cache"]);
 const deniedNames = new Set([".env", ".npmrc"]);
@@ -295,12 +300,14 @@ function sourceLayout(root) {
   if (existsSync(privateCatalog)) {
     return {
       catalog: privateCatalog,
+      studio: resolve(root, "../../studio"),
       externalRoots: Object.fromEntries(externalPluginNames.map((name) => [name, resolve(root, "..", name)])),
     };
   }
   if (existsSync(publicCatalog)) {
     return {
       catalog: publicCatalog,
+      studio: resolve(root, "studio"),
       externalRoots: Object.fromEntries(externalPluginNames.map((name) => [name, resolve(root, "plugins", name)])),
     };
   }
@@ -467,6 +474,9 @@ export function buildBundle(rootInput, output, testHooks = {}) {
     const layout = sourceLayout(root);
     regularFileBelow(root, layout.catalog, "marketplace catalog");
     const payload = packagePayload(rootBinding);
+    const studioBinding = bindDirectoryRoot(layout.studio, "Studio");
+    boundRoots.push(studioBinding);
+    if (confined(studioBinding.path, target)) throw new Error("output must not be inside the Studio source tree");
     const externalPluginRoots = externalPluginNames.map((name) => {
       const pluginRoot = layout.externalRoots[name];
       if (!existsSync(pluginRoot)) throw new Error(`external Plugin source is missing: ${name}`);
@@ -499,6 +509,12 @@ export function buildBundle(rootInput, output, testHooks = {}) {
         { sourceRoot: rootBinding, sourcePath: path, sourceIdentity: path, target: path },
         { sourceRoot: rootBinding, sourcePath: path, sourceIdentity: path, target: `plugins/forgerail/${path}` },
       ]),
+      ...studioFiles.map((path) => ({
+        sourceRoot: studioBinding,
+        sourcePath: path,
+        sourceIdentity: `../../studio/${path}`,
+        target: `studio/${path}`,
+      })),
       ...externalPlugins.flatMap((plugin) => plugin.files.map((path) => ({
         sourceRoot: plugin.binding,
         sourcePath: path,
