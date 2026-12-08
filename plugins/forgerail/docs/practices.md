@@ -1,4 +1,4 @@
-# Practice CLI (0.2.0)
+# Practice CLI (0.2.1)
 
 A maintainer keeps reusable variants in an explicitly selected personal managed Markdown library (`library.json`, human-readable `drafts/<id>.md` + `drafts/<id>.meta.json`, and immutable `revisions/<id>/<sha256>.json` snapshots protected by SHA-256 optimistic locking). A project adopts a fixed revision for one purpose and operation. Ordinary tasks read project-owned sources through the existing project entry or Core Skill single-source override. Running existing ForgeRail commands requires no library or new configuration.
 
@@ -19,7 +19,7 @@ forgerail practice edit --library "$LIB" --id team.spec --base "$OLD_REVISION" -
 forgerail practice diff --library "$LIB" --id team.spec --base "$OLD_REVISION" --revision "$NEW_REVISION"
 ```
 
-`forgerail practice standard` without `--id` defaults to `standard.git-flow` for compatibility. Official standards currently expose 9 packaged scenarios directly from their authoritative references without duplicating them: `standard.git-flow`, `standard.durable-record`, `standard.impact-review`, `standard.iteration-discipline`, `standard.engineering-mode`, `standard.risk-and-context`, `standard.optional-delegation`, `standard.workspace-health`, and `standard.architecture-audit`. Each entry also carries localized display metadata and non-overridable guardrail summaries for human-facing browsing.
+`forgerail practice standard` without `--id` defaults to `standard.git-flow` for compatibility. Official standards currently expose 9 packaged scenarios directly from their authoritative references without duplicating them: `standard.git-flow`, `standard.durable-record`, `standard.impact-review`, `standard.iteration-discipline`, `standard.engineering-mode`, `standard.risk-and-context`, `standard.optional-delegation`, `standard.workspace-health`, and `standard.architecture-audit`. The catalog lists recommended operation identifiers in `operations`; `defaultOperation` is the first suggestion. Each adoption still binds one exact operation, including custom identifiers. Each entry also carries localized display metadata and non-overridable guardrail summaries for human-facing browsing.
 
 Each successful save also fixes an immutable revision. Read the revision from the response. Use `list --library` or `inspect --library … --id …` on the management side. Use `import` with the same inputs as `create` to record an imported document. Markdown instructions and links are inert. For Git Flow, inspect the standard revision for the complete naming object. Each task type has a list of literal prefixes. For feature-spec maintenance, the guide can name the authoritative versioned specification, explain how to identify an approved delta, and specify how to update the current entry after acceptance. Each team owns these decisions.
 

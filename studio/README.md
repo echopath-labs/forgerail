@@ -24,6 +24,10 @@ npm start -- --library "$LIB" --id "$ID" --workspace "$PROJECT" \
   --workspace-identity "$IDENTITY" --operation "$OP"
 ```
 
+在项目采纳面板中核对宿主 Skill 绑定、已安装版本及 Studio 进程 PATH 里的 CLI。黄色提醒内可复制针对当前项目的接入提示词。CLI 可达和绑定完整属于静态检查，实际发现需在目标 Agent 的新会话核对。可以先选择推荐操作或填写项目的自定义操作，每个操作分别预览、确认。点击已采纳标签可定位到对应修订并预览撤销。
+
+编辑时可修改适用条件、切换渲染预览，或与当前保存的正文比较。内部官方参考链接在 Studio 内打开，外部链接显示其地址。只预览官方方案时，Studio 保留临时的工作区身份证据，个人库和项目均无需写入。
+
 所有参数均可选。保存会写入可读的 `drafts/<id>.md` 与不可变 `revisions/<id>/<sha256>.json` 并通过 SHA-256 乐观锁防止覆盖并发修改；若你在外部编辑器中直接修改了 `drafts/<id>.md`，Studio 会自动提示并支持一键载入定版。
 
 ## 自动化验证

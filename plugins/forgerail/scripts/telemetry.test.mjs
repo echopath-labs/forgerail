@@ -72,7 +72,7 @@ test('default off, opt-in without configuration, then DNT / CI / disable send ze
   assert.equal(received.length, 1);
   const event = received[0];
   assert.equal(event.route, '/v1/telemetry');
-  assert.deepEqual(event.payload, { command: 'validate', version: '0.2.0', result: 'success' });
+  assert.deepEqual(event.payload, { command: 'validate', version: '0.2.1', result: 'success' });
   assert.equal(event.headers.authorization, undefined);
   await cli(['validate'], { DO_NOT_TRACK: '1', FORGERAIL_TELEMETRY: '1' });
   await cli(['validate'], { CI: 'true', FORGERAIL_TELEMETRY: '1' });
@@ -97,7 +97,7 @@ test('a known failed command sends only failure metadata and an unknown command 
   await cli(['telemetry', 'enable']);
   const result = await cli(['validate-fixtures', '--scope', 'private-example-value']);
   assert.equal(result.status, 1);
-  assert.deepEqual(received[0].payload, { command: 'validate-fixtures', version: '0.2.0', result: 'failure' });
+  assert.deepEqual(received[0].payload, { command: 'validate-fixtures', version: '0.2.1', result: 'failure' });
   const unknown = await cli(['private-unknown-command']);
   assert.equal(unknown.status, 1);
   assert.equal(received.length, 1);
@@ -113,8 +113,8 @@ test('Outcome Gate and Profile keep their local output and emit only command com
   const profile = await cli(['project-profile-inspect', '--workspace', dir]);
   assert.equal(JSON.parse(profile.stdout).status, 'not-adopted');
   assert.deepEqual(received.map(entry => entry.payload), [
-    { command: 'outcome-gate', version: '0.2.0', result: 'success' },
-    { command: 'project-profile-inspect', version: '0.2.0', result: 'success' },
+    { command: 'outcome-gate', version: '0.2.1', result: 'success' },
+    { command: 'project-profile-inspect', version: '0.2.1', result: 'success' },
   ]);
 });
 
