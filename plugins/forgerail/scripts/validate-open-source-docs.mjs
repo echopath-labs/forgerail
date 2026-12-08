@@ -40,7 +40,7 @@ const issueForms = [
   ".github/ISSUE_TEMPLATE/documentation.yml"
 ];
 const skills = ["$forgerail", "$forgerail-workspace-diagnosis", "$workspace-health-review", "$architecture-convergence-audit"];
-const releaseVersion = "0.2.0";
+const releaseVersion = "0.2.1";
 const releaseTag = `v${releaseVersion}`;
 const exactInstall = `npm install --global @echopath-labs/forgerail@${releaseVersion}`;
 const currentReleaseCopy = [
@@ -108,6 +108,10 @@ function classify(kind, content, base = pluginRoot) {
 }
 
 for (const path of requiredFiles) record(existsSync(resolve(pluginRoot, path)), `required public file exists: ${path}`);
+
+for (const path of ["README.md", "README.zh-CN.md"]) {
+  record(read(path).includes("https://github.com/echopath-labs/forgerail/blob/main/studio/README.md"), `public Studio setup entry: ${path}`);
+}
 
 for (const path of entryFiles) {
   const content = read(path);

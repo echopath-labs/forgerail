@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdtemp, realpath, mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, realpath, mkdir, lstat, copyFile, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +75,7 @@ test('zero-arg launch browses all 9 official standards, derives & edits in Markd
   ]) {
     await zeroPage.getByRole('button', { name: new RegExp(label) }).waitFor();
   }
+  await assert.rejects(lstat(join(fakeHome, '.forgerail', 'practices')), { code: 'ENOENT' });
   await zeroPage.getByText('不可被实践正文覆盖的内核红线').waitFor();
   assert.equal(await zeroPage.getByRole('button', { name: '新建空白方案' }).count(), 0);
   await zeroPage.getByRole('button', { name: '基于官方方案定制并编辑' }).click();
@@ -124,15 +125,97 @@ test('zero-arg launch browses all 9 official standards, derives & edits in Markd
   await invalidApp.close();
 
   const { app: firstApp, page: one } = await open('one');
+  await one.getByText('未接入', { exact: false }).first().waitFor();
+  const warning = one.locator('.project-readiness .banner-warn');
+  assert.match(await warning.innerText(), /Agent 暂不会自动读取/);
+  // Capture the native clipboard call without replacing the user's clipboard.
+  await firstApp.evaluate(({ clipboard }) => { clipboard.writeText = value => { globalThis.copiedSetup = value; }; });
+  await warning.getByRole('button').click();
+  const copied = await firstApp.evaluate(() => globalThis.copiedSetup);
+  assert.ok(copied.includes(workspace));
+  assert.match(copied, /forgerail init --workspace \./);
+  await one.getByRole('button', { name: '预览采纳' }).click();
+  await one.getByText('核对项目采纳变更').waitFor();
+  await assert.rejects(lstat(library), { code: 'ENOENT' });
+  assert.deepEqual(await readdir(workspace), ['.git']);
+  // Switch projects and vary only the child app's PATH. The bundled doctor still runs.
+  const boundProject = join(base, 'bound');
+  const bin = join(base, 'bin');
+  await mkdir(boundProject);
+  await mkdir(bin);
+  const cliArgs = [cli, 'init', '--workspace', boundProject];
+  const plan = JSON.parse(execFileSync(process.execPath, cliArgs));
+  execFileSync(process.execPath, [...cliArgs, '--apply', plan.planSha256]);
+  await copyFile(process.execPath, join(bin, process.platform === 'win32' ? 'node.exe' : 'node'));
+  const originalPath = await firstApp.evaluate((_, target) => {
+    const original = process.env.PATH;
+    process.env.PATH = target;
+    return original;
+  }, bin);
+  async function switchProject(target) {
+    await firstApp.evaluate(({ dialog }, project) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [project] });
+    }, target);
+    await one.getByRole('button', { name: '切换项目目录' }).click();
+    await one.getByRole('status').filter({ hasText: target }).waitFor();
+  }
+  await switchProject(boundProject);
+  const health = one.locator('.project-readiness');
+  assert.match(await health.innerText(), /已接入.*不可达/s);
+  await warning.waitFor();
+  await writeFile(join(bin, process.platform === 'win32' ? 'forgerail.cmd' : 'forgerail'), '', { mode: 0o755 });
+  await one.getByRole('button', { name: '重新读取' }).click();
+  await one.getByText('已同步最新官方方案与个人库状态').waitFor();
+  assert.equal(await warning.count(), 0);
+  // Prepare a valid pre-Practice binding through init using a versioned source fixture.
+  const oldSource = join(base, 'old-source');
+  await cp(fileURLToPath(new URL('../plugins/forgerail/', import.meta.url)), oldSource, { recursive: true });
+  const oldPackage = join(oldSource, 'package.json');
+  const metadata = JSON.parse(await readFile(oldPackage, 'utf8'));
+  metadata.version = '0.1.14';
+  await writeFile(oldPackage, JSON.stringify(metadata));
+  const oldProject = join(base, 'old-project');
+  await mkdir(oldProject);
+  const oldInit = [join(oldSource, 'scripts/forgerail.mjs'), 'init', '--workspace', oldProject];
+  const oldPlan = JSON.parse(execFileSync(process.execPath, oldInit));
+  execFileSync(process.execPath, [...oldInit, '--apply', oldPlan.planSha256]);
+  await switchProject(oldProject);
+  assert.match(await health.innerText(), /0.1.14.*可达/s);
+  await warning.getByText(/预览升级至 0.2.0/).waitFor();
+  await warning.getByRole('button').click();
+  assert.match(await firstApp.evaluate(() => globalThis.copiedSetup), /forgerail update --workspace/);
+  await switchProject(boundProject);
+  await writeFile(join(boundProject, 'AGENTS.md'), 'managed binding removed');
+  await one.getByRole('button', { name: '重新读取' }).click();
+  await health.getByText(/存在漂移/).waitFor();
+  await warning.waitFor();
+  await firstApp.evaluate((_, value) => { process.env.PATH = value; }, originalPath);
+  await switchProject(workspace);
+
   // Select official impact-review and derive a custom Chinese practice directly from GUI!
   await one.getByRole('button', { name: /改动影响评审与验证路径/ }).click();
-  await one.getByRole('button', { name: '基于官方方案定制并编辑' }).click();
+  await one.locator('.language-picker select').selectOption('ja');
+  await one.getByRole('button', { name: 'この標準をカスタマイズ' }).click();
+  assert.equal(await one.locator('#derive-title').inputValue(), '変更の影響評価（チーム版）');
+  await one.locator('.language-picker select').selectOption('zh-CN');
   await one.getByRole('button', { name: '创建副本并开始编辑' }).click();
   const editor = one.getByLabel('实践正文');
   await editor.waitFor();
-  const customBody = '# 团队改动影响评审\n\n1. 修改核心导出函数后必须执行 `npm run verify:consumer-smoke`。\n2. 达标即停手。\n';
+  const customBody = '# 团队改动影响评审\n\n1. 修改核心导出函数后必须执行 `npm run verify:consumer-smoke`。\n2. 达标即停手。\n   - 二级检查\n\n---\n\n*复核* [工程模式](references/engineering-mode.md) [外部](https://example.org)\n';
+  const savedBefore = await readFile(join(library, 'drafts/team.impact-review.md'), 'utf8');
   await editor.fill(customBody);
-  const language = one.getByRole('combobox');
+  await one.getByLabel('适用条件').fill('API changes');
+  await one.getByRole('button', { name: '实时预览' }).click();
+  assert.equal(await one.locator('.paper ol > li > ul > li').innerText(), '二级检查');
+  assert.equal(await one.locator('.paper em').innerText(), '复核');
+  assert.equal(await one.locator('.paper hr').count(), 1);
+  assert.match(await one.locator('.paper [title="https://example.org"]').innerText(), /example.org/);
+  assert.equal(await one.locator('.paper a').count(), 0);
+  await one.getByRole('button', { name: '与已保存正文比较' }).click();
+  await one.locator('.diff-add').filter({ hasText: '二级检查' }).waitFor();
+  assert.equal(await readFile(join(library, 'drafts/team.impact-review.md'), 'utf8'), savedBefore);
+  await one.getByRole('button', { name: '编辑', exact: true }).click();
+  const language = one.locator('.language-picker select');
   await language.selectOption('ja');
   await one.getByRole('button', { name: 'リビジョンを保存' }).waitFor();
   assert.equal(await one.getByLabel('プラクティス本文', { exact: true }).inputValue(), customBody);
@@ -146,6 +229,11 @@ test('zero-arg launch browses all 9 official standards, derives & edits in Markd
   // Confirm human-readable Markdown file exists on disk in managed Markdown library.
   const onDiskMd = await readFile(join(library, 'drafts', 'team.impact-review.md'), 'utf8');
   assert.equal(onDiskMd, customBody);
+
+  assert.equal(practice('inspect', { library, id: 'team.impact-review' }).content.applicability, 'API changes');
+  await one.getByRole('button', { name: '工程模式', exact: true }).click();
+  await one.getByRole('heading', { name: '工程投入模式与校验深度' }).waitFor();
+  await one.getByRole('group', { name: '改动影响评审与验证路径' }).locator('button.variant').click();
 
   // Confirm Diff view works against official standard.
   await one.getByRole('button', { name: '与官方原版对比' }).click();
@@ -185,11 +273,13 @@ test('zero-arg launch browses all 9 official standards, derives & edits in Markd
   await one.getByText('新修订已保存至个人库', { exact: false }).waitFor();
 
   await one.getByRole('group', { name: '改动影响评审与验证路径' }).locator('button.variant').click();
-  await one.getByRole('combobox').selectOption('ja');
+  await one.getByLabel('推荐操作').selectOption('feature.change');
+  assert.equal(await one.locator('#operation-input').inputValue(), 'feature.change');
+  await one.locator('.language-picker select').selectOption('ja');
   await one.getByRole('button', { name: '採用内容を確認' }).click();
   await one.getByRole('button', { name: '採用を確定' }).click();
   await one.getByText('採用しました · 受領記録', { exact: false }).waitFor();
-  await one.getByRole('combobox').selectOption('zh-CN');
+  await one.locator('.language-picker select').selectOption('zh-CN');
 
   // Independently verify via CLI `practice active` that single-source override is live!
   const active = practice('active', { workspace, purpose: 'impact-review' });
@@ -233,6 +323,24 @@ test('zero-arg launch browses all 9 official standards, derives & edits in Markd
   const closed = two.waitForEvent('close');
   await staleApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   await closed;
+
+  await one.getByRole('button', { name: /Git 分支、提交与集成节奏/ }).click();
+  await one.locator('button.active-chip').filter({ hasText: 'feature.change' }).click();
+  await one.locator('.hero').getByText('team.impact-review', { exact: true }).waitFor();
+  assert.equal(await one.locator('#operation-input').inputValue(), 'feature.change');
+  // A newer library revision must not replace the earlier pin opened from the chip.
+  await one.getByRole('button', { name: '编辑正文' }).click();
+  await editor.fill('Library-only successor');
+  await one.getByRole('button', { name: '保存修订' }).click();
+  await one.getByText('新修订已保存至个人库', { exact: false }).waitFor();
+  await one.locator('button.active-chip').click();
+  await one.getByText('项目固定修订（只读）').waitFor();
+  assert.match(await one.locator('.paper').innerText(), /附带输出烟雾测试退出码/);
+  assert.doesNotMatch(await one.locator('.paper').innerText(), /Library-only successor/);
+  await one.getByRole('button', { name: '重新读取' }).click();
+  await one.getByText('已同步最新官方方案与个人库状态').waitFor();
+  await one.getByText('项目固定修订（只读）').waitFor();
+  assert.equal(await one.locator('#operation-input').inputValue(), 'feature.change');
 
   // Window one previews and withdraws the adopted practice, verifying clean retraction back to unselected.
   await one.getByRole('button', { name: '预览撤销' }).click();

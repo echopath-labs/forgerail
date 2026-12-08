@@ -11,7 +11,10 @@ contextBridge.exposeInMainWorld('studio', {
   save: payload => ipcRenderer.invoke('studio:save', payload),
   pickLibrary: () => ipcRenderer.invoke('studio:pickLibrary'),
   pickWorkspace: () => ipcRenderer.invoke('studio:pickWorkspace'),
+  // Read-only report includes Profile selections, host binding and PATH discovery.
   workspaceStatus: () => ipcRenderer.invoke('studio:workspaceStatus'),
+  copySetupGuidance: () => ipcRenderer.invoke('studio:copySetupGuidance'),
+  readActive: payload => ipcRenderer.invoke('studio:readActive', payload),
   previewAdopt: payload => ipcRenderer.invoke('studio:previewAdopt', payload),
   applyAdopt: payload => ipcRenderer.invoke('studio:applyAdopt', payload),
   previewWithdraw: payload => ipcRenderer.invoke('studio:previewWithdraw', payload),

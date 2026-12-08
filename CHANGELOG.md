@@ -4,6 +4,11 @@
 
 No shipping changes yet.
 
+## 0.2.1
+
+- Inspect project binding and CLI availability in Studio, choose recommended operations, and open a pinned selection from its chip.
+- Compare unsaved Markdown with the saved revision, preview nested lists and links, and edit applicability. Previewing a standard leaves a new personal library uncreated. See the [release notes](docs/release-0.2.1.md).
+
 ## 0.2.0
 
 - Manage nine official practices and editable derivatives in a personal Markdown library. Adopt and revoke fixed revisions by project scope.

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, clipboard, ipcMain } = require('electron');
 const { execFile } = require('node:child_process');
 const { promisify, parseArgs } = require('node:util');
 const fs = require('node:fs/promises');
@@ -35,17 +35,16 @@ function sha256(text) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-async function resolveLibraryPath(rawPath) {
+async function resolveLibraryPath(rawPath, prepareParent = false) {
   const target = path.resolve(rawPath);
   const parent = path.dirname(target);
   if (target === path.join(os.homedir(), '.forgerail', 'practices')) {
-    for (let dir = os.homedir(); ; dir = path.dirname(dir)) {
-      if (await fs.lstat(path.join(dir, '.git')).catch(error => {
-        if (error.code !== 'ENOENT') throw error;
-      })) throw new Error('keep the personal library outside project worktrees');
-      if (dir === path.dirname(dir)) break;
-    }
-    await fs.mkdir(parent, { recursive: true, mode: 0o700 });
+    const { assertOutsideWorktrees } = await import('../plugins/forgerail/scripts/lib/practice-library.mjs');
+    assertOutsideWorktrees(target);
+    if (prepareParent) await fs.mkdir(parent, { recursive: true, mode: 0o700 });
+    else if (!await fs.lstat(parent).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    })) return target;
   }
   const realParent = await fs.realpath(parent);
   return path.join(realParent, path.basename(target));
@@ -91,6 +90,41 @@ async function listLibrarySafe(directory = state.library) {
   return practice('list', { library: lib });
 }
 
+async function pathHasCli() {
+  const names = process.platform === 'win32'
+    ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';').map(ext => 'forgerail' + ext)
+    : ['forgerail'];
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    for (const name of names) {
+      const candidate = path.resolve(dir, name);
+      try {
+        await fs.access(candidate, fs.constants.X_OK);
+        if ((await fs.stat(candidate)).isFile()) return true;
+      } catch {}
+    }
+  }
+  return false;
+}
+
+async function projectStatus(workspace) {
+  if (!workspace) return { active: null, readiness: null };
+  const doctor = execFileAsync('node', [cli, 'doctor', '--workspace', workspace], {
+    env: { ...process.env, DO_NOT_TRACK: '1', FORGERAIL_TELEMETRY: '0' },
+  }).catch(error => ({ stdout: error.stdout }));
+  const [result, cliOnPath, active] = await Promise.all([
+    doctor, pathHasCli(),
+    practice('active', { workspace, summary: 'true' }).catch(error => ({
+      valid: false, status: 'unresolved', message: error.message, practices: [],
+    })),
+  ]);
+  let report;
+  try { report = JSON.parse(result.stdout); } catch {}
+  return { active, readiness: {
+    binding: report?.status || 'unavailable', version: report?.installedVersion || null,
+    supportsPracticeSelection: report?.supportsPracticeSelection === true, cliOnPath,
+  } };
+}
+
 let identityDirectory;
 async function ensureWorkspaceIdentity(workspaceDir) {
   const canonical = await fs.realpath(workspaceDir);
@@ -100,8 +134,6 @@ async function ensureWorkspaceIdentity(workspaceDir) {
       if (curReal === canonical) return state.workspaceIdentity;
     } catch {}
   }
-  const { ensureLibrary } = await import('../plugins/forgerail/scripts/lib/practice-library.mjs');
-  ensureLibrary(state.library, true);
   identityDirectory ??= fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'fr-studio-identity-'));
   const idDir = await identityDirectory;
   let workspaceIdentityId = `workspace:local-${sha256(canonical).slice(0, 16)}`;
@@ -237,14 +269,7 @@ app.whenReady().then(() => {
       practice('standards'),
       listLibrarySafe(),
     ]);
-    let active = null;
-    if (state.workspace) {
-      try {
-        active = await practice('active', { workspace: state.workspace, summary: 'true' });
-      } catch (error) {
-        active = { valid: false, status: 'unresolved', message: error.message, practices: [] };
-      }
-    }
+    const project = await projectStatus(state.workspace);
     return {
       library: state.library,
       workspace: state.workspace,
@@ -252,7 +277,7 @@ app.whenReady().then(() => {
       initialId: state.initialId,
       standards,
       libraryItems,
-      active,
+      ...project,
     };
   });
 
@@ -266,7 +291,7 @@ app.whenReady().then(() => {
   });
 
   register('studio:derive', async ({ parent, base, id, title, markdown, naming }) => {
-    const lib = await resolveLibraryPath(state.library);
+    const lib = await resolveLibraryPath(state.library, true);
     state.library = lib;
     const tempSpec = {};
     if (typeof markdown === 'string' && markdown.trim()) {
@@ -289,7 +314,7 @@ app.whenReady().then(() => {
   }, { mutating: true });
 
   register('studio:save', async ({ id, base, markdown, workingDigest, title, applicability, naming }) => {
-    const lib = await resolveLibraryPath(state.library);
+    const lib = await resolveLibraryPath(state.library, true);
     state.library = lib;
     const tempSpec = {};
     if (typeof markdown === 'string') {
@@ -337,13 +362,26 @@ app.whenReady().then(() => {
     state.workspaceIdentity = null;
     state.pendingAdopt = null;
     state.pendingWithdraw = null;
-    const active = await practice('active', { workspace: state.workspace, summary: 'true' });
-    return { workspace: state.workspace, active };
+    return { workspace: state.workspace, ...await projectStatus(state.workspace) };
   });
 
-  register('studio:workspaceStatus', async () => {
-    if (!state.workspace) return null;
-    return practice('active', { workspace: state.workspace, summary: 'true' });
+  register('studio:workspaceStatus', () => projectStatus(state.workspace));
+
+  register('studio:copySetupGuidance', () => {
+    if (!state.workspace) throw new Error('Choose a project first');
+    const location = JSON.stringify(state.workspace);
+    clipboard.writeText(t(
+      `在项目 ${location} 中检查 Agent 宿主 PATH 能否发现 forgerail。请将已核验版本的 CLI 加入 PATH，运行 forgerail doctor --workspace .。若未接入，先运行 forgerail init --workspace . 预览并让我确认。若绑定版本早于 0.2.0，使用已核验、支持 Practice 的 CLI 运行 forgerail update --workspace . 预览升级。若有漂移，请报告受影响的文件。`,
+      `In project ${location}, check that the Agent host can find forgerail on PATH. Add the verified CLI to PATH and run “forgerail doctor --workspace .”. If unbound, preview with forgerail init --workspace . and ask me to confirm. If the binding predates 0.2.0, preview “forgerail update --workspace .” with a verified Practice-capable CLI. Report any drifted files.`,
+      `プロジェクト ${location} で Agent の PATH から forgerail を検出できるか確認してください。検証済み CLI を PATH に追加し、forgerail doctor --workspace . を実行します。未接続なら forgerail init --workspace . でプレビューし、私の確認を求めてください。接続版が 0.2.0 より古い場合は、検証済みの Practice 対応 CLI で forgerail update --workspace . をプレビューしてください。差異があれば対象ファイルを報告してください。`
+    ));
+  });
+
+  register('studio:readActive', async ({ purpose, operation, revision }) => {
+    const summary = await practice('active', { workspace: state.workspace, purpose, operation });
+    const entry = summary.practices?.find(item => item.revision === revision && item.operation === operation);
+    if (!entry?.content) throw new Error(t('采纳状态已变化，请刷新', 'Selection changed. Reload the project.', '採用状態が変わりました。再読み込みしてください。'));
+    return { content: entry.content, revision };
   });
 
   register('studio:previewAdopt', async ({ id, revision, operation, isStandard }) => {
@@ -351,6 +389,8 @@ app.whenReady().then(() => {
     const workspace = await fs.realpath(state.workspace);
     const identityPath = await ensureWorkspaceIdentity(workspace);
     const lib = await resolveLibraryPath(state.library);
+    const { assertOutsideWorktrees } = await import('../plugins/forgerail/scripts/lib/practice-library.mjs');
+    assertOutsideWorktrees(lib);
     const opts = {
       id,
       revision,
@@ -368,7 +408,7 @@ app.whenReady().then(() => {
     if (!state.pendingAdopt) throw new Error(t('请先预览变更', 'Preview changes first', '先に変更内容を確認してください'));
     const { opts, planDigest } = state.pendingAdopt;
     state.pendingAdopt = null;
-    const lib = await resolveLibraryPath(state.library);
+    const lib = await resolveLibraryPath(state.library, true);
     const { ensureLibrary } = await import('../plugins/forgerail/scripts/lib/practice-library.mjs');
     ensureLibrary(lib, true);
     const receiptPath = path.join(lib, `adoption-${randomUUID()}.json`);

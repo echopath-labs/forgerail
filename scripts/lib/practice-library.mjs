@@ -117,13 +117,17 @@ function withLibraryLock(directory, fn) {
   }
 }
 
-export function ensureLibrary(directory, write) {
-  absolutePath(directory);
+export function assertOutsideWorktrees(directory) {
   for (let path = directory; ; path = dirname(path)) {
     if (existsSync(join(path, ".git")))
       throw new Error("keep the personal library outside project worktrees");
     if (dirname(path) === path) break;
   }
+}
+
+export function ensureLibrary(directory, write) {
+  absolutePath(directory);
+  assertOutsideWorktrees(directory);
   if (write && !existsSync(directory)) mkdirSync(directory, { mode: 0o700 });
   const expectedUid = isPosixOwnerCheck ? process.getuid() : null;
   assertPrivateDir(directory, expectedUid);

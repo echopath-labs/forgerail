@@ -27,7 +27,7 @@ export const standardCatalog = Object.freeze([
     ],
     source: "skills/forgerail/references/git-lifecycle.md",
     reference: "references/git-lifecycle.md",
-    defaultOperation: "git.branch.create",
+    operations: ["git.branch.create", "git.branch.reuse", "git.commit", "git.push", "git.merge"],
     withNaming: true,
   }),
   Object.freeze({
@@ -49,7 +49,7 @@ export const standardCatalog = Object.freeze([
     ],
     source: "skills/forgerail/references/durable-record-decision.md",
     reference: "references/durable-record-decision.md",
-    defaultOperation: "record.decide",
+    operations: ["record.decide", "record.update"],
     withNaming: false,
   }),
   Object.freeze({
@@ -71,7 +71,7 @@ export const standardCatalog = Object.freeze([
     ],
     source: "skills/forgerail/references/impact-review.md",
     reference: "references/impact-review.md",
-    defaultOperation: "behavior.impact-review",
+    operations: ["behavior.impact-review", "feature.change", "fix.change"],
     withNaming: false,
   }),
   Object.freeze({
@@ -93,7 +93,7 @@ export const standardCatalog = Object.freeze([
     ],
     source: "skills/forgerail/references/iteration-discipline.md",
     reference: "references/iteration-discipline.md",
-    defaultOperation: "verification.iterate",
+    operations: ["verification.iterate", "verification.escalate"],
     withNaming: false,
   }),
   Object.freeze({
@@ -115,7 +115,7 @@ export const standardCatalog = Object.freeze([
     ],
     source: "skills/forgerail/references/engineering-mode.md",
     reference: "references/engineering-mode.md",
-    defaultOperation: "engineering.mode",
+    operations: ["engineering.mode", "feature.change", "fix.change"],
     withNaming: false,
   }),
   Object.freeze({
@@ -137,7 +137,7 @@ export const standardCatalog = Object.freeze([
     ],
     source: "skills/forgerail/references/risk-and-context.md",
     reference: "references/risk-and-context.md",
-    defaultOperation: "risk.handoff",
+    operations: ["risk.handoff", "risk.assess"],
     withNaming: false,
   }),
   Object.freeze({
@@ -159,7 +159,7 @@ export const standardCatalog = Object.freeze([
     ],
     source: "skills/forgerail/references/optional-delegation.md",
     reference: "references/optional-delegation.md",
-    defaultOperation: "delegation.assess",
+    operations: ["delegation.assess", "delegation.review"],
     withNaming: false,
   }),
   Object.freeze({
@@ -181,7 +181,7 @@ export const standardCatalog = Object.freeze([
     ],
     source: "skills/workspace-health-review/references/health-review.md",
     reference: "skills/workspace-health-review/references/health-review.md",
-    defaultOperation: "workspace.health-review",
+    operations: ["workspace.health-review", "workspace.closeout"],
     withNaming: false,
   }),
   Object.freeze({
@@ -203,7 +203,7 @@ export const standardCatalog = Object.freeze([
     ],
     source: "skills/architecture-convergence-audit/references/engineering-paradigm.md",
     reference: "skills/architecture-convergence-audit/references/engineering-paradigm.md",
-    defaultOperation: "architecture.audit",
+    operations: ["architecture.audit", "architecture.plan", "architecture.refactor"],
     withNaming: false,
   }),
 ]);
@@ -297,7 +297,8 @@ export function standardMetadata(id = "standard.git-flow") {
     customizableZh: entry.customizableZh,
     guardrailsZh: entry.guardrailsZh,
     reference: entry.reference,
-    defaultOperation: entry.defaultOperation,
+    defaultOperation: entry.operations[0],
+    operations: [...entry.operations],
     withNaming: entry.withNaming,
   };
 }

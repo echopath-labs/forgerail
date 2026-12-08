@@ -65,3 +65,28 @@ export const catalogTranslations: Record<string, readonly [string, string]> = {
   "禁止仅凭文件数、目录风格或抽象层数推断冗余，必须保留真实不变式与消费者证据": ["Use real invariants and consumer evidence to identify redundancy.","不変条件と利用側の証拠から重複を判断します。"],
   "不创建第二套 Profile、架构台账或写回路径；实际重构走项目既有授权变更流": ["Reuse existing Profile and change processes.","既存の Profile と変更手順を使用します。"],
 };
+
+export const operationLabels: Record<string, [string, string, string]> = {
+  'git.branch.create': ['创建分支', 'Create branch', 'ブランチを作成'],
+  'git.branch.reuse': ['复用分支', 'Reuse branch', 'ブランチを再利用'],
+  'git.commit': ['提交', 'Commit', 'コミット'],
+  'git.push': ['推送', 'Push', 'プッシュ'],
+  'git.merge': ['合并', 'Merge', 'マージ'],
+  'record.decide': ['判断是否归档', 'Decide what to record', '記録の要否を判断'],
+  'record.update': ['更新记录', 'Update record', '記録を更新'],
+  'behavior.impact-review': ['审查行为影响', 'Review behavior changes', '動作への影響を評価'],
+  'feature.change': ['功能变更', 'Change feature', '機能を変更'],
+  'fix.change': ['缺陷修复', 'Fix defect', '不具合を修正'],
+  'verification.iterate': ['重试验证', 'Retry verification', '検証を再試行'],
+  'verification.escalate': ['上报验证阻塞', 'Escalate a blocked check', '検証の行き詰まりを報告'],
+  'engineering.mode': ['选择工程模式', 'Choose engineering mode', '開発モードを選択'],
+  'risk.handoff': ['阶段交接', 'Hand off work', '作業を引き継ぐ'],
+  'risk.assess': ['评估风险', 'Assess risk', 'リスクを評価'],
+  'delegation.assess': ['评估委派', 'Assess delegation', '委任の可否を判断'],
+  'delegation.review': ['验收委派结果', 'Review delegated work', '委任結果を確認'],
+  'workspace.health-review': ['工作区健康评审', 'Review workspace health', 'ワークスペースを点検'],
+  'workspace.closeout': ['工作区收口', 'Close out workspace', 'ワークスペースの作業を完了'],
+  'architecture.audit': ['架构审查', 'Audit architecture', 'アーキテクチャを監査'],
+  'architecture.plan': ['架构规划', 'Plan architecture', 'アーキテクチャを計画'],
+  'architecture.refactor': ['重构评估', 'Assess refactor', 'リファクタリングを評価'],
+};
