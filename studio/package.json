@@ -1,23 +1,24 @@
 {
   "name": "forgerail-studio",
-  "version": "0.0.0",
+  "version": "0.3.0",
   "private": true,
   "main": "main.cjs",
   "scripts": {
-    "build": "tsc --noEmit && esbuild editor.tsx --bundle --minify --outfile=dist/editor.js",
+    "build": "tsc --noEmit && node build.mjs",
     "start": "electron .",
-    "test": "npm run build && node --test acceptance.mjs"
+    "test": "npm run check:assets && tsc --noEmit && node --test acceptance.mjs web-acceptance.mjs",
+    "check:assets": "node build.mjs --check"
   },
   "dependencies": {
     "react": "19.2.6",
     "react-dom": "19.2.6"
   },
   "devDependencies": {
-    "electron": "37.10.3",
-    "typescript": "5.9.3",
     "@types/react": "19.2.15",
     "@types/react-dom": "19.2.3",
+    "electron": "45.6.1",
     "esbuild": "0.25.12",
-    "playwright-core": "1.56.1"
+    "playwright-core": "1.56.1",
+    "typescript": "5.9.3"
   }
 }

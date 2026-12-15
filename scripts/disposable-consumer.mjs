@@ -76,6 +76,7 @@ const appliedWrite = adoptionLibrary.applyApprovedAdoptionWrite(target, proposed
 const approvedDigest = sha256(approvedContent);
 if (appliedWrite.contentSha256 !== approvedDigest) throw new Error("approved adoption write digest mismatch");
 const discoveredSkills = firstValidation.skills;
+const expectedSkills = JSON.parse(readFileSync(resolve(installedPackageRoot, "adapters/codex.json"), "utf8")).verification.expectedSkills;
 const bindingReceipt = {
   schemaVersion: "1.0",
   planId: adoptionPlan.planId,
@@ -126,7 +127,7 @@ const result = {
   adoptionPlan: adoptionPlan.strategy === "single-host-managed-block" && adoptionPlan.requiredConfirmation && adoptionPlan.mutations.length === 0 && proposed.path === "AGENTS.md",
   targetUnchangedByPlanner: after === afterPlan,
   explicitApprovedWrite: approvedDigest === sha256(approvedContent) && approvedContent.includes("forgerail:binding:codex:v1:start"),
-  equivalentNewTaskDiscovery: bindingReceipt.activationVerification.verified && discoveredSkills.length === 4,
+  equivalentNewTaskDiscovery: bindingReceipt.activationVerification.verified && JSON.stringify(discoveredSkills) === JSON.stringify(expectedSkills),
   bindingReceipt: receiptValidation.valid,
   noPersistedGovernance: !existsSync(resolve(target, ".forgerail")),
   launch: launch.valid && launch.launch.executionOwner === "host-agent",

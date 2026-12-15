@@ -3,19 +3,20 @@
 
 > 发布状态以 npm 和版本化 GitHub Release 为准。下方精确版本命令仅在确认发布后适用。精确共用 Core 已于 2026-12-02 通过有界 Cursor IDE 证据复核；验收范围限于项目本地共享 Core，发布检查与授权继续适用。
 
-> 本文对应 ForgeRail 0.2.1，可通过 npm 和版本化 GitHub Release 核对发布状态。
+> 本文对应 ForgeRail 0.3.0，可通过 npm 和版本化 GitHub Release 核对发布状态。
 
 ForgeRail 明确区分**安装**、**能力可用**、**项目采用**和**执行授权**。安装 Plugin 只是让 Agent 能发现引导能力；不会编辑工作区 instructions、创建持久状态、启用 Capability Pack 或批准任何外部影响。
 
-本文对应 `0.2.1` / `v0.2.1`。按 [npm 安装说明](installation.zh-CN.md)安装并显式加载包内 Skill。npm 安装不会注册原生 Plugin；若绑定要求原生发现，必须另外核验该依赖。
+本文对应 `0.3.0` / `v0.3.0`。按 [npm 安装说明](installation.zh-CN.md)安装并显式加载包内 Skill。npm 安装不会注册原生 Plugin；若绑定要求原生发现，必须另外核验该依赖。
 
 默认从 Plugin Only 开始。只有重复证据表明“小范围持久绑定”比每次显式调用更有价值时，才升级采用层级。
 
 ## Level 0 — Plugin Only
 
-这是默认且推荐的首次体验。工作区保持不变，同时可以使用四个 Skills：
+这是默认且推荐的首次体验。工作区保持不变，同时可以使用五个 Skills：
 
 - `$forgerail`：为有边界的工程任务提供引航；
+- `$forgerail-practice-customization` 可查看规则、定制修订，并在确认预览后采纳或撤销。
 - `$forgerail-workspace-diagnosis`：生成只读项目概览；
 - `$workspace-health-review`：进行独立的工作区健康复盘；
 - `$architecture-convergence-audit`：复核能力重复和 owner 漂移。
@@ -34,13 +35,13 @@ ForgeRail 明确区分**安装**、**能力可用**、**项目采用**和**执�
 
 ```bash
 # 默认：只解析当前工作区中检测到的已注册宿主。
-npx --yes @echopath-labs/forgerail@0.2.1 adoption-plan --workspace . --selection all-detected
+npx --yes @echopath-labs/forgerail@0.3.0 adoption-plan --workspace . --selection all-detected
 
 # 从已验证的 Host Adapter Registry 中明确选择一部分。
-npx --yes @echopath-labs/forgerail@0.2.1 adoption-plan --workspace . --host codex
+npx --yes @echopath-labs/forgerail@0.3.0 adoption-plan --workspace . --host codex
 
 # 选择当前已验证 registry 中的全部 adapter。
-npx --yes @echopath-labs/forgerail@0.2.1 adoption-plan --workspace . --selection all-available
+npx --yes @echopath-labs/forgerail@0.3.0 adoption-plan --workspace . --selection all-available
 ```
 
 只读诊断不会跟随所选工作区内部的链接。它只读取有界的常规 `package.json` 和已注册 Host 绑定文件，每个文件最多 4 MiB；内容被消费前还会按 canonical workspace 复核已打开路径。不安全、发生变化、非常规或超限条目会作为“不可用证据”交给人类复核。只有安全受限的约定目录中至少存在一个有界常规 `.md` 文件时，才会报告 Markdown 记录实践；枚举上限为 4,096 项，空目录、超限目录、链接或非常规条目都不算 ADR 实践。
@@ -61,13 +62,13 @@ npx --yes @echopath-labs/forgerail@0.2.1 adoption-plan --workspace . --selection
 
 ## Level 2 — Persisted Governance
 
-0.2.1 不启用持久任务治理；项目接入仅维护有限安装元数据。只有重要证据无法通过项目现有来源表达，例如反复出现跨宿主冲突或确有机器强制策略需求时，才应考虑这一层。
+0.3.0 不启用持久任务治理；项目接入仅维护有限安装元数据。只有重要证据无法通过项目现有来源表达，例如反复出现跨宿主冲突或确有机器强制策略需求时，才应考虑这一层。
 
-旧版 0.1.4 与上述 v1 绑定流程不会创建 `.forgerail/`。0.2.1 的显式项目接入闭环可维护有限安装元数据，具体 ownership、migration、recovery 和 deletion 见下方说明；它不启用持久治理。
+旧版 0.1.4 与上述 v1 绑定流程不会创建 `.forgerail/`。0.3.0 的显式项目接入闭环可维护有限安装元数据，具体 ownership、migration、recovery 和 deletion 见下方说明；它不启用持久治理。
 
 ## 宿主支持
 
-下表描述 ForgeRail 0.2.1。历史 0.1.6 包中的 Cursor 仍为 `profile-only`；后续版本不会改写其 Adapter 状态。
+下表描述 ForgeRail 0.3.0。历史 0.1.6 包中的 Cursor 仍为 `profile-only`；后续版本不会改写其 Adapter 状态。
 
 | 宿主 | 原生目标 | Adapter 状态 | 验证边界 |
 | --- | --- | --- | --- |
@@ -110,7 +111,7 @@ Lightweight Adoption 只有满足以下条件才算完成：
 
 ## 仓库内 Skill 快照接入
 
-已有项目内 Skill 管理机制的项目，可从精确版本、摘要核验的 npm 归档原样复制四棵 `skills/` 树到既有目录。LICENSE/NOTICE 放在 Skill 树外，在现有锁定或开发指引中记录版本及产物身份。根指令指向项目内 Core Skill，保留项目规则，仅在获批采用范围内撤换竞争的 AGW 入口。沿用已有快照和契约检查，并在只打开项目根的新会话验证；此路线允许显式读取文件。
+已有项目内 Skill 管理机制的项目，可从精确版本、摘要核验的 npm 归档原样复制五棵 `skills/` 树到既有目录。LICENSE/NOTICE 放在 Skill 树外，在现有锁定或开发指引中记录版本及产物身份。根指令指向项目内 Core Skill，保留项目规则，仅在获批采用范围内撤换竞争的 AGW 入口。沿用已有快照和契约检查，并在只打开项目根的新会话验证；此路线允许显式读取文件。
 
 这不启用 Pack 状态机制，也不要求复制全部 schema/adapter。回退需包含配套入口、锁定/快照、检查脚本及测试、许可、采用时修改的导航/生成器。审阅固定采用差异及后续采用修正，保留无关的后续修改，不能整仓 reset。
 

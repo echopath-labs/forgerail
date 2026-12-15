@@ -1,7 +1,7 @@
 {
   "name": "forgerail",
-  "version": "0.2.1",
-  "description": "Engineering guidance and governance for coding agents, with workspace diagnosis and composable capability packs.",
+  "version": "0.3.0",
+  "description": "Customize coding agent engineering guidelines and ADR policies in Studio or through natural language, then preview and pin revisions by project and operation.",
   "author": {
     "name": "EchoPath Labs",
     "url": "https://github.com/echopath-labs"
@@ -10,18 +10,19 @@
   "repository": "https://github.com/echopath-labs/forgerail",
   "license": "Apache-2.0",
   "keywords": [
-    "agent-governance",
     "coding-agent",
-    "workspace-diagnosis",
-    "engineering-workflow"
+    "engineering-guidelines",
+    "adr",
+    "developer-tools",
+    "agent-governance"
   ],
   "skills": "./skills/",
   "interface": {
     "displayName": "ForgeRail",
     "composerIcon": "./assets/forgerail-icon.svg",
     "logo": "./assets/forgerail-logo.svg",
-    "shortDescription": "Engineering guidance and guardrails for coding agents.",
-    "longDescription": "ForgeRail diagnoses workspace habits, composes applicable governance, launches coding agents with explicit boundaries, and verifies observable results without replacing the agent or the workspace's own record system.",
+    "shortDescription": "Visual engineering workbench for coding agents.",
+    "longDescription": "Customize coding agent engineering guidelines and ADR policies in Studio or through natural language, then preview and pin revisions by project and operation.",
     "developerName": "EchoPath Labs",
     "category": "Productivity",
     "capabilities": [

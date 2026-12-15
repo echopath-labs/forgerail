@@ -145,9 +145,20 @@ test("workspace replacement between operations cannot redirect writes", (t) => {
   assert.deepEqual(snapshot(root), {}); assert.ok(existsSync(resolve(moved, JOURNAL)));
 });
 
+function setLegacyVersion(source, version) {
+  const pkg = JSON.parse(readProjectFile(source, "package.json"));
+  pkg.version = version;
+  write(source, "package.json", json(pkg));
+  const adapterPath = "adapters/project/codex.json";
+  const adapter = JSON.parse(readProjectFile(source, adapterPath));
+  adapter.skills = adapter.skills.filter(name => name !== "forgerail-practice-customization");
+  write(source, adapterPath, json(adapter));
+  return pkg;
+}
+
 test("new CLI migrates a verified older package without implicitly upgrading its Skills", (t) => {
   const root = fixture(t), old = fixture(t); cpSync(plugin, old, { recursive: true });
-  const pkg = JSON.parse(readProjectFile(old, "package.json")); pkg.version = "0.1.3"; write(old, "package.json", json(pkg));
+  const pkg = setLegacyVersion(old, "0.1.3");
   write(old, "skills/forgerail/SKILL.md", "---\nname: forgerail\ndescription: Old release\n---\nOld released skill\n");
   const oldPlan = planProject(old, root, "init"), files = {};
   for (const op of oldPlan.operations) if (op.path.startsWith(".agents/")) { write(root, op.path, op.after); files[op.path] = hash(op.after); }
@@ -245,7 +256,7 @@ test("managed drift retains lightweight adoption and is not healthy", (t) => {
 });
 test("old installed artifact recovery evidence blocks update and remove", (t) => {
   const root = fixture(t), source = fixture(t); cpSync(plugin, source, { recursive: true });
-  const pkg = JSON.parse(readFileSync(resolve(source, "package.json"))); pkg.version = "0.0.1"; write(source, "package.json", json(pkg)); adopt(root, source);
+  setLegacyVersion(source, "0.0.1"); adopt(root, source);
   write(root, ".agents/vendor/forgerail/0.0.1/.forgerail-abcd.source", "retained evidence"); const before = snapshot(root);
   assert.equal(doctorProject(plugin, root).status, "recovery-required");
   for (const action of ["update", "remove"]) assert.throws(() => planProject(plugin, root, action), /single-file recovery evidence/);
@@ -636,4 +647,21 @@ test("framing ownership detects edits and preserves independent prefix and suffi
   assert.equal(readProjectFile(root, "AGENTS.md"), "Prefix\noriginalSuffix\n");
   adopt(root); const content = readProjectFile(root, "AGENTS.md"); write(root, "AGENTS.md", content.replace("\n\n<!-- forgerail:project", "\nX\n<!-- forgerail:project"));
   assert.throws(() => planProject(plugin, root, "remove"), /framing/);
+});
+
+test('0.2.1 four-Skill manifest upgrades to a five-Skill installation', t => {
+  const workspace = fixture(t);
+  const source = fixture(t);
+  cpSync(plugin, source, {recursive: true});
+  const oldVersion = '0.2.1';
+  setLegacyVersion(source, oldVersion);
+  adopt(workspace, source);
+  const added = '.agents/skills/forgerail-practice-customization';
+  assert.equal(readProjectFile(workspace, added + '/SKILL.md'), null);
+  const observation = doctorProject(plugin, workspace);
+  assert.equal(observation.installedVersion, oldVersion);
+  const update = planProject(plugin, workspace, 'update');
+  applyProject(plugin, workspace, 'update', update.planSha256);
+  assert.equal(doctorProject(plugin,workspace).status,'ready');
+  assert.ok(readProjectFile(workspace, added + '/SKILL.md'));
 });

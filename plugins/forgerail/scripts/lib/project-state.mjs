@@ -28,7 +28,7 @@ export const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 export const digest = (value) => value === null ? null : hash(value);
 const sha = /^[a-f0-9]{64}$/;
 export const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*)?$/;
-const skills = "(?:architecture-convergence-audit|forgerail|forgerail-workspace-diagnosis|workspace-health-review)";
+const skills = "(?:architecture-convergence-audit|forgerail|forgerail-practice-customization|forgerail-workspace-diagnosis|workspace-health-review)";
 const ownedSkill = new RegExp(`^\\.agents/skills/${skills}/[A-Za-z0-9._/-]+$`);
 export function ownedArtifact(path) {
   return typeof path === "string" && !path.split("/").some((s) => !s || s === "." || s === "..") &&
@@ -77,6 +77,13 @@ export function validateConfig(value) {
   if (value.schemaVersion !== "1.0" || value.host !== "codex") throw new Error("unsupported project config schema or host");
   return value;
 }
+export function projectSkills(version) {
+  const [major, minor] = version.split('.').map(Number);
+  const names = ['architecture-convergence-audit', 'forgerail', 'forgerail-workspace-diagnosis', 'workspace-health-review'];
+  if (major > 0 || minor >= 3) names.splice(2, 0, 'forgerail-practice-customization');
+  return names;
+}
+
 export function validateManifest(value) {
   exact(value, ["schemaVersion", "host", "source", "artifacts"], "installation manifest");
   if (value.schemaVersion !== "1.0" || value.host !== "codex") throw new Error("unsupported installation schema or host");
@@ -93,7 +100,11 @@ export function validateManifest(value) {
   }
   if (!seen.has("agents.md")) throw new Error("installation binding missing");
   for (const name of ["license", "notice"]) if (!seen.has(`.agents/vendor/forgerail/${value.source.version.toLowerCase()}/${name}`)) throw new Error("installation license attribution missing");
-  for (const name of ["forgerail", "architecture-convergence-audit", "forgerail-workspace-diagnosis", "workspace-health-review"]) if (!seen.has(`.agents/skills/${name}/skill.md`)) throw new Error("installation Skill missing");
+  const names = projectSkills(value.source.version);
+  for (const name of names) if (!seen.has(`.agents/skills/${name}/skill.md`)) throw new Error("installation Skill missing");
+  for (const path of seen) {
+    if (path.startsWith(".agents/skills/") && !names.includes(path.split("/")[2])) throw new Error("unexpected Skill in installation");
+  }
   return value;
 }
 export function managedBlock(content) {

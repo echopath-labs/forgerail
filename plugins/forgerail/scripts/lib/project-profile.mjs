@@ -135,7 +135,17 @@ export function verifyProjectWorkspaceIdentity(workspace, workspaceIdentity, { r
   return workspaceIdentity;
 }
 
-export function loadProjectProfile({ workspace, workspaceIdentity, computedAt = new Date().toISOString(), discoverySnapshot = null, practiceOperation = null }) {
+export function loadProjectProfile(options) {
+  return resolveSources(options, null);
+}
+
+// Only the review path can supply the immutable Practice snapshot that
+// has not yet been written. Runtime resolution always reads the project.
+export function previewPracticeProfile(options, snapshot) {
+  return resolveSources(options, snapshot);
+}
+
+function resolveSources({ workspace, workspaceIdentity, computedAt = new Date().toISOString(), discoverySnapshot = null, practiceOperation = null }, snapshot) {
   let discovery = discoverySnapshot ?? discoverProjectProfile(workspace);
   if (discovery.status !== "discovered") return discovery;
   let requestedRoot;
@@ -175,7 +185,11 @@ export function loadProjectProfile({ workspace, workspaceIdentity, computedAt = 
     try {
       if (remainingSourceBytes === 0) limitedReason = `source ${source.sourceId} exceeds the aggregate source byte budget`;
       else {
-        bytes = readProjectFileBytes(discovery.workspace, source.locator, Math.min(projectFileLimit, remainingSourceBytes));
+        const limit = Math.min(projectFileLimit, remainingSourceBytes);
+        if (snapshot && snapshot.path === source.locator && source.sourceId.startsWith("source:practice-")) {
+          bytes = Buffer.from(snapshot.text);
+          if (bytes.length > limit) throw new Error("Practice exceeds remaining source budget");
+        } else bytes = readProjectFileBytes(discovery.workspace, source.locator, limit);
         if (bytes !== null) {
           remainingSourceBytes -= bytes.length;
           text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);

@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const cli = fileURLToPath(new URL("./forgerail.mjs", import.meta.url));
 function fixture(t) {
@@ -189,7 +189,11 @@ test("Git Flow variants feed the native before and after branch check", (t) => {
       naming: file(name + "-naming.json", naming),
       file: file(name + ".md", "Use the selected project branch policy."),
     });
-    apply("adopt", { ...scope, id, library, revision: record.revision });
+    const opts = { ...scope, id, library, revision: record.revision };
+    const review = invoke("practice adopt", opts);
+    assert.deepEqual(review.changes[0].namingBefore, standard.content.naming);
+    assert.deepEqual(review.changes[0].namingAfter, naming);
+    invoke("practice adopt", {...opts, apply:review.planDigest});
     assert.deepEqual(invoke("practice resolve", scope).practices[0].content.naming, naming);
     const activeGitFlow = invoke("practice active", { workspace, purpose: "git-flow" });
     assert.equal(activeGitFlow.status, "selected");
@@ -280,6 +284,12 @@ test("applicable owner constraints outrank conflicting practice values; equal au
   writeFileSync(profilePath, JSON.stringify(profile));
   const preview = invoke("practice adopt", { ...scope, id: std.content.id, revision: std.revision });
   assert.deepEqual(preview.higherPriorityNaming.prefixes, naming.prefixes);
+  const withdrawal = invoke("practice withdraw", {...scope, purpose:"git-flow"});
+  for (const plan of [preview, withdrawal]) {
+    assert.deepEqual(plan.changes[0].namingBefore, naming);
+    assert.deepEqual(plan.changes[0].namingAfter, naming);
+    assert.deepEqual(plan.changes[0].higherPriorityNaming.sources, ["source:owner"]);
+  }
   const effective = invoke("practice resolve", scope).practices[0];
   assert.equal(effective.status, "naming-overridden");
   assert.deepEqual(effective.effectiveNaming, naming);
@@ -289,6 +299,13 @@ test("applicable owner constraints outrank conflicting practice values; equal au
   profile.sources.at(-1).sourceKind = "structured-profile";
   writeFileSync(profilePath, JSON.stringify(profile));
   assert.equal(invoke("practice resolve", scope, false).reason, "rule-conflict");
+  const removal = invoke("practice withdraw", {...scope, purpose:"git-flow"});
+  assert.equal(removal.changes[0].before, std.content.markdown);
+  assert.equal(removal.changes[0].namingBefore, null);
+  assert.deepEqual(removal.changes[0].namingAfter, naming);
+  invoke("practice withdraw", {...scope, purpose:"git-flow", apply:removal.planDigest});
+  const summary = invoke("practice overview", {workspace:p.workspace});
+  assert.deepEqual(summary.active.branchPrefixes[scope.operation], naming.prefixes);
 });
 
 test("official scenarios expose single-source overrides via lightweight active lookup and remain retractable after upgrade", (t) => {
@@ -461,6 +478,9 @@ test("summary preserves verified selections when an unrelated snapshot drifts", 
   const impact = before.practices.find((p) => p.purpose === "impact-review");
   const path = join(project.workspace, durable.source);
   writeFileSync(path, "changed");
+  const overview = invoke("practice overview", active);
+  const affected = overview.baselines.find(item => item.purpose === durable.purpose);
+  assert.equal(affected.scopes.find(scope => scope.operation === durable.operation).status, "unresolved");
   const partial = invoke("practice active", summary);
   assert.equal(partial.status, "partial");
   assert.deepEqual(partial.practices, [impact]);
@@ -533,4 +553,98 @@ test("managed Markdown library stores readable drafts, detects manual edits, and
   writeFileSync(join(legacyDir, "practices.sqlite"), "SQLite format 3\0", { mode: 0o600 });
   const legacyResult = invoke("practice list", { library: legacyDir }, false);
   assert.match(JSON.stringify(legacyResult), /legacy SQLite/);
+});
+
+test('default personal library and workspace share reviewed batch selections with Studio', async t => {
+  const { base, owner, file } = fixture(t);
+  const { workspace } = owner('app');
+  const env = { ...process.env, HOME: base, USERPROFILE: base, DO_NOT_TRACK: '1', FORGERAIL_TELEMETRY: '0' };
+  function run(action, options = {}) {
+    const args = Object.entries(options).flatMap(([key,value]) => ['--' + key, value]);
+    const result = spawnSync(process.execPath, [cli, 'practice', action, ...args], {cwd: workspace, env, encoding:'utf8'});
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  const listing = spawnSync(process.execPath, [cli, 'practice', 'list'], {cwd:base, env, encoding:'utf8'});
+  assert.equal(listing.status, 0, listing.stdout + listing.stderr);
+  assert.deepEqual(JSON.parse(listing.stdout), []);
+  const library = join(base, '.forgerail', 'practices');
+  const { createStudio } = await import('./lib/studio-service.mjs');
+  const studio = createStudio({ workspace, library });
+  t.after(() => studio.close());
+  assert.equal(run('overview').baselines.length, 9);
+  const standard = run('standard', {id:'standard.durable-record'});
+  const guidance = file('guide.md', 'Record review decisions in the project ADR log.');
+  const variant = run('derive', {parent:standard.content.id, base:standard.revision, id:'team.adr', file:guidance});
+  assert.ok(variant.revision);
+  const created = run('create', {id:'team.design', purpose:'design-system', title:'Design tokens', applicability:'Components', file:guidance});
+  const operations = 'feature.change,fix.change';
+  const adopt = {id:'team.design', revision:created.revision, operations};
+  const preview = run('adopt', adopt);
+  assert.deepEqual(preview.changes.map(item => item.operation), operations.split(','));
+  assert.equal(run('overview').customPractices.length, 0);
+  const applied = run('adopt', {...adopt, apply:preview.planDigest});
+  assert.equal(readFileSync(join(workspace, '.forgerail/project-profile.json'), 'utf8'), preview.profileDiff.after);
+  const {statSync} = await import('node:fs');
+  for (const receipt of applied.receiptPaths) {
+    if (process.platform !== 'win32') assert.equal(statSync(receipt).mode & 0o777, 0o600);
+  }
+  const status = await studio.handlers.get('studio:workspaceStatus')();
+  assert.deepEqual(status.active.practices, run('overview').customPractices);
+  const withdraw = {purpose:'design-system', operations};
+  const creation = applied.receiptPaths.find(path => JSON.parse(readFileSync(path)).creationReceipt);
+  const receiptBytes = readFileSync(creation);
+  rmSync(creation);
+  const refused = spawnSync(process.execPath, [cli, 'practice', 'withdraw', '--purpose', withdraw.purpose, '--operations', operations], {cwd:workspace, env});
+  assert.equal(refused.status, 1);
+  assert.equal(run('overview').customPractices.length, 2);
+  writeFileSync(creation, receiptBytes, {mode:0o600});
+  const removal = run('withdraw', withdraw);
+  assert.equal(removal.changes.length, 2);
+  assert.equal(removal.profileDiff.after, null);
+  run('withdraw', {...withdraw, apply:removal.planDigest});
+  assert.equal(run('overview').customPractices.length, 0);
+});
+
+test('receipt storage gates project writes and interrupted adoption stays retractable', t => {
+  const { library, owner, invoke, file } = fixture(t);
+  const { workspace } = owner('recovery');
+  const standard = invoke('practice standard', {id: 'standard.durable-record'});
+  const adopt = { workspace, library, id: standard.content.id, revision: standard.revision,
+    operations: 'record.decide,record.update' };
+  const preview = invoke('practice adopt', adopt);
+  const fault = file('fault.mjs', `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const write = fs.writeFileSync;
+    fs.writeFileSync = (path, ...args) => {
+      if (typeof path === 'string' && /adoption-[a-f0-9-]+[.]json$/.test(path) && process.env.FAIL_AT === 'prepare')
+        throw Error('receipt ENOSPC');
+      if (typeof path === 'string' && path.endsWith('.json.tmp') && path.includes('adoption-')) {
+        if (process.env.FAIL_AT === 'interrupt') process.exit(77);
+        throw Error('finalization ENOSPC');
+      }
+      return write(path, ...args);
+    };
+    syncBuiltinESMExports();
+  `);
+  function attempt(stage) {
+    return spawnSync(process.execPath, ['--import', pathToFileURL(fault).href, cli, 'practice', 'adopt',
+      ...Object.entries(adopt).flatMap(([key,value]) => ['--' + key, value]), '--apply', preview.planDigest],
+      {encoding:'utf8', env:{...process.env, FAIL_AT:stage}});
+  }
+  assert.match(attempt('prepare').stdout, /Applied 0\/2.*receipt ENOSPC/);
+  assert.throws(() => readFileSync(join(workspace, '.forgerail/project-profile.json')), /ENOENT/);
+  assert.throws(() => readFileSync(join(workspace, preview.snapshot.path)), /ENOENT/);
+  for (const stage of ['interrupt','finalize']) {
+    const failed = attempt(stage);
+    if (stage === 'interrupt') assert.equal(failed.status, 77);
+    else assert.match(failed.stdout, /Applied 1\/2.*finalization ENOSPC/);
+    const active = invoke('practice active', {workspace, summary:'true'});
+    assert.deepEqual(active.practices.map(p => p.operation), ['record.decide']);
+    const withdraw = {workspace, library, purpose:'durable-record', operation:'record.decide'};
+    const plan = invoke('practice withdraw', withdraw);
+    assert.equal(plan.profileDiff.after, null);
+    invoke('practice withdraw', {...withdraw, apply: plan.planDigest});
+  }
 });

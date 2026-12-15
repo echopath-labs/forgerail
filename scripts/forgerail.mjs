@@ -353,9 +353,9 @@ function validatePlugin() {
   const manifestPath = resolve(root, ".codex-plugin/plugin.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   if (manifest.name !== "forgerail") errors.push("Plugin name must be forgerail");
-  if (manifest.version !== "0.2.1") errors.push("Plugin version must be 0.2.1");
+  if (manifest.version !== "0.3.0") errors.push("Plugin version must be 0.3.0");
   if (manifest.license !== "Apache-2.0") errors.push("Plugin license must be Apache-2.0");
-  const expectedSkills = ["architecture-convergence-audit", "forgerail", "forgerail-workspace-diagnosis", "workspace-health-review"];
+  const expectedSkills = ["architecture-convergence-audit", "forgerail", "forgerail-practice-customization", "forgerail-workspace-diagnosis", "workspace-health-review"];
   const actualSkills = readdirSync(resolve(root, "skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   if (JSON.stringify(actualSkills) !== JSON.stringify(expectedSkills)) errors.push(`Expected Skills ${expectedSkills.join(", ")}; received ${actualSkills.join(", ")}`);
   for (const skill of expectedSkills) {
@@ -415,6 +415,7 @@ function validatePlugin() {
   if (coverage.migrationReady && coverage.items.some((item) => item.status !== "mapped")) errors.push("AGW migration cannot be ready with unresolved coverage");
   const contextBytes = Object.fromEntries(actualSkills.map((skill) => [skill, readFileSync(resolve(root, "skills", skill, "SKILL.md")).length]));
   if (contextBytes["architecture-convergence-audit"] > 5000) errors.push("architecture convergence default Skill context exceeds 5000 bytes");
+  if (contextBytes["forgerail-practice-customization"] >= 5000) errors.push("customization Skill must be under 5000 bytes");
   return { valid: errors.length === 0, errors, skills: actualSkills, packs: packPaths, contracts: contractTypes, schemaNativeAssertions, contextBytes };
 }
 
@@ -938,6 +939,9 @@ if (command === "telemetry") {
     ...args("--pack-manifest").map((path) => readJson(resolve(path))),
   ];
   const result = createLaunchContract(effectiveProfile, readJson(resolve(envelope)), hostAgent, manifests); emit(result); if (!result.valid) process.exitCode = 1;
+} else if (command === "studio") {
+  const { startStudio } = await import("./studio.mjs");
+  await startStudio(process.argv.slice(3));
 } else if (command === "practice") {
   const { practiceCommand } = await import("./practice.mjs");
   const result = await practiceCommand(root, process.argv.slice(3));
@@ -949,7 +953,7 @@ if (command === "telemetry") {
   const receipt = arg("--receipt"); const workspace = arg("--workspace");
   if (!receipt || !workspace) fail("verify-receipt requires --receipt and --workspace");
   const result = verifyReceipt(readJson(resolve(receipt)), workspace); emit(result); if (!result.valid) process.exitCode = 1;
-} else fail("usage: forgerail.mjs init | update | doctor | remove | recover | project-profile-set | project-profile-remove | project-profile-inspect | branch-check | validate | validate-fixtures | validate-fixture-matrix | validate-adoption | validate-contract | diagnose | adoption-plan | resolve-profile | launch | verify-receipt | outcome-gate | telemetry");
+} else fail("usage: forgerail.mjs studio | practice | init | update | doctor | remove | recover | project-profile-set | project-profile-remove | project-profile-inspect | branch-check | validate | validate-fixtures | validate-fixture-matrix | validate-adoption | validate-contract | diagnose | adoption-plan | resolve-profile | launch | verify-receipt | outcome-gate | telemetry");
 
 } catch (error) {
   if(error!==failedInput) {
@@ -958,5 +962,5 @@ if (command === "telemetry") {
     process.exitCode=1;
   }
 } finally {
-  if (command !== "practice") await sendCommandFinished(command, process.exitCode ?? 0);
+  if (!["studio", "practice"].includes(command)) await sendCommandFinished(command, process.exitCode ?? 0);
 }

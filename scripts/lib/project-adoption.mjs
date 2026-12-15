@@ -4,18 +4,19 @@ import { adoptionWorkspaceIdentity, applyProjectFile, withProjectOperationLock }
 import { CONFIG, MANIFEST, JOURNAL, LOCK, marker, hash, json, digest, exact, ownedArtifact, versionPattern, readProjectFile, validateConfig, validateManifest, managedBlock, readInstallation, installationDrift, projectAdoptionObservation, residualWriteEvidence, projectFileLimit, projectFileIdentity, hasLegacyBinding } from "./project-state.mjs";
 import { validateContract } from "./contracts.mjs";
 import { projectProfilePath, semanticDeclaration } from "./project-profile.mjs";
-import { framing, assertMarkdownInsertion, projectFileMode } from "./project-state.mjs";
+import { projectSkills, framing, assertMarkdownInsertion, projectFileMode } from "./project-state.mjs";
 
-function delivery(pluginRoot) {
+function delivery(pluginRoot, version) {
   const adapter = JSON.parse(readProjectFile(pluginRoot, "adapters/project/codex.json"));
   exact(adapter, ["schemaVersion", "host", "skillRoot", "vendorRoot", "bindingTarget", "managedMarker", "skills", "activationBoundary"], "project delivery adapter");
-  if (adapter.schemaVersion !== "1.0" || adapter.host !== "codex" || adapter.skillRoot !== ".agents/skills" || adapter.vendorRoot !== ".agents/vendor/forgerail" || adapter.bindingTarget !== "AGENTS.md" || adapter.managedMarker !== marker || adapter.activationBoundary !== "new-task-required" || JSON.stringify(adapter.skills) !== JSON.stringify(["architecture-convergence-audit", "forgerail", "forgerail-workspace-diagnosis", "workspace-health-review"])) throw new Error("unsupported project delivery adapter");
+  if (adapter.schemaVersion !== "1.0" || adapter.host !== "codex" || adapter.skillRoot !== ".agents/skills" || adapter.vendorRoot !== ".agents/vendor/forgerail" || adapter.bindingTarget !== "AGENTS.md" || adapter.managedMarker !== marker || adapter.activationBoundary !== "new-task-required" || JSON.stringify(adapter.skills) !== JSON.stringify(projectSkills(version))) throw new Error("unsupported project delivery adapter");
   return adapter;
 }
 function sourceBundle(pluginRoot, legacyAdapter = null) {
   const pkgText = readProjectFile(pluginRoot, "package.json"), pkg = JSON.parse(pkgText);
   if (pkg.name !== "@echopath-labs/forgerail" || !versionPattern.test(pkg.version)) throw new Error("invalid ForgeRail package identity");
-  const adapter = legacyAdapter ?? delivery(pluginRoot), files = new Map(), sources = { "package.json": hash(pkgText) };
+  const adapter = legacyAdapter ? { ...legacyAdapter, skills: projectSkills(pkg.version) } : delivery(pluginRoot, pkg.version);
+  const files = new Map(), sources = { "package.json": hash(pkgText) };
   let size = 0;
   function collect(path) {
     if (Object.keys(sources).length > 1024) throw new Error("source inventory exceeds limit");

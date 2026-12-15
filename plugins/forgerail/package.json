@@ -1,7 +1,7 @@
 {
   "name": "@echopath-labs/forgerail",
-  "version": "0.2.1",
-  "description": "Deterministic validation and diagnosis CLI for the ForgeRail Agent Plugin.",
+  "version": "0.3.0",
+  "description": "Customize coding agent engineering guidelines and ADR policies in Studio or through natural language, then preview and pin revisions by project and operation.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -9,7 +9,6 @@
   },
   "files": [
     ".codex-plugin/",
-    "assets/",
     "adapters/",
     "contracts/",
     "docs/",
@@ -78,7 +77,15 @@
     "scripts/lib/practice-content.mjs",
     "scripts/lib/practice-library.mjs",
     "scripts/lib/practice-project.mjs",
-    "scripts/practice.test.mjs"
+    "scripts/practice.test.mjs",
+    "assets/forgerail-icon.svg",
+    "assets/forgerail-logo.svg",
+    "assets/studio/index.html",
+    "assets/studio/editor.js",
+    "assets/studio/studio.css",
+    "scripts/studio.mjs",
+    "scripts/lib/studio-service.mjs",
+    "assets/studio-overview.png"
   ],
   "engines": {
     "node": "^22.13.0 || >=23.4.0"
@@ -114,5 +121,12 @@
   "publishConfig": {
     "access": "public",
     "tag": "latest"
-  }
+  },
+  "keywords": [
+    "coding-agent",
+    "engineering-guidelines",
+    "adr",
+    "developer-tools",
+    "agent-governance"
+  ]
 }
