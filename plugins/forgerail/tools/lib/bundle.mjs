@@ -27,9 +27,9 @@ const externalPluginNames = [
 const externalRoots = [".codex-plugin", "scripts", "skills"];
 const externalFiles = ["LICENSE", "NOTICE", "README.md", "README.zh-CN.md", "pack.json"];
 export const studioFiles = [
-  ".gitignore", "README.md", "acceptance.mjs", "catalog-translations.ts",
-  "editor.tsx", "index.html", "main.cjs", "package-lock.json", "package.json",
-  "preload.cjs", "studio.css", "tsconfig.json",
+  ".gitignore", "README.md", "acceptance.mjs", "src/catalog-translations.ts",
+  "src/editor.tsx", "index.html", "main.cjs", "package-lock.json", "package.json",
+  "preload.cjs", "studio.css", "tsconfig.json", "build.mjs", "src/web-bridge.ts", "web-acceptance.mjs",
 ];
 const maintainerRoots = [".github", "tools"];
 const deniedSegments = new Set([".git", ".hg", ".svn", "node_modules", "coverage", "dist", "build", ".cache"]);

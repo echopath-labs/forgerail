@@ -39,8 +39,8 @@ const issueForms = [
   ".github/ISSUE_TEMPLATE/feature_request.yml",
   ".github/ISSUE_TEMPLATE/documentation.yml"
 ];
-const skills = ["$forgerail", "$forgerail-workspace-diagnosis", "$workspace-health-review", "$architecture-convergence-audit"];
-const releaseVersion = "0.2.1";
+const skills = ["$forgerail", "$forgerail-practice-customization", "$forgerail-workspace-diagnosis", "$workspace-health-review", "$architecture-convergence-audit"];
+const releaseVersion = "0.3.0";
 const releaseTag = `v${releaseVersion}`;
 const exactInstall = `npm install --global @echopath-labs/forgerail@${releaseVersion}`;
 const currentReleaseCopy = [
@@ -124,7 +124,17 @@ for (const path of entryFiles) {
 for (const path of ["README.md", "README.zh-CN.md", "docs/installation.md", "docs/installation.zh-CN.md"]) {
   const content = read(path);
   record(content.includes(exactInstall), `exact ${releaseVersion} npm command is present: ${path}`);
-  for (const skill of skills) record(content.includes(skill), `${path} covers ${skill}`);
+}
+
+for (const path of entryFiles) {
+  const content = read(path);
+  for (const skill of skills) record(content.includes("`" + skill + "`"), `${path} covers ${skill}`);
+  if (path.startsWith("docs/adoption")) {
+    record(!/four (?:unmodified|Skills)|四(?:个 Skills|棵)/i.test(content), `${path} has current Skill count`);
+  }
+  if (path.startsWith("README")) {
+    record(content.includes("forgerail init --workspace . --apply <planSha256>"), `${path} includes confirmed project adoption`);
+  }
 }
 
 for (const path of ["README.md", "README.zh-CN.md", "docs/installation.md", "docs/installation.zh-CN.md"]) {

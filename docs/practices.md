@@ -1,6 +1,12 @@
-# Practice CLI (0.2.1)
+# Practice CLI (0.3.0)
 
-A maintainer keeps reusable variants in an explicitly selected personal managed Markdown library (`library.json`, human-readable `drafts/<id>.md` + `drafts/<id>.meta.json`, and immutable `revisions/<id>/<sha256>.json` snapshots protected by SHA-256 optimistic locking). A project adopts a fixed revision for one purpose and operation. Ordinary tasks read project-owned sources through the existing project entry or Core Skill single-source override. Running existing ForgeRail commands requires no library or new configuration.
+A maintainer keeps reusable variants in a personal managed Markdown library (`library.json`, human-readable `drafts/<id>.md` + `drafts/<id>.meta.json`, and immutable `revisions/<id>/<sha256>.json` snapshots protected by SHA-256 optimistic locking). A project adopts a fixed revision for one purpose and operation. Ordinary tasks read project-owned sources through the existing project entry or Core Skill single-source override. Running existing ForgeRail commands requires no library or new configuration.
+
+Run `forgerail practice overview` in a project or ask `$forgerail-practice-customization` to inspect it. The default personal library is ~/.forgerail/practices. Adopt and withdraw default to the current workspace and prepare local identity evidence. Use `--operations op1,op2` to preview a batch. Show the full diff and wait for explicit confirmation, then repeat with `--apply PLAN_DIGEST`. Adopt saves private receipts for later withdrawal. Explicit identity and receipt inputs remain available.
+
+Review `profileDiff` for the entire batch and `changes` for each operation. For Git flow, `namingBefore` and `namingAfter` show effective prefixes, including higher-priority rules. A null value means unresolved. Removing a custom purpose leaves that operation unselected.
+
+Operations apply in order. Before changing the project, ForgeRail saves a private prepared receipt. A prepared receipt can support withdrawal of a matching profile even after interruption. It does not establish that the write completed. If a batch stops, keep the receipts, check `practice overview` and follow any project recovery instructions. Preview the remaining changes or withdrawal and request confirmation again.
 
 ## Author a revision
 
@@ -25,14 +31,14 @@ Each successful save also fixes an immutable revision. Read the revision from th
 
 ## Adopt, change or withdraw a selection
 
-Prepare Workspace Identity evidence using the existing workspace-identity contract with an independently confirmed absolute root. Select the exact operation used by the project. The following example uses `behavior.impact-review` for `impact-review` or `feature.change` for `feature-spec`. Use the project's applicable branch operation for Git Flow.
+For explicit identity verification, prepare Workspace Identity evidence with an independently confirmed absolute root. Otherwise the management CLI prepares temporary local evidence. Select the exact operation used by the project. The following example uses `behavior.impact-review` for `impact-review` or `feature.change` for `feature-spec`. Use the project's applicable branch operation for Git Flow.
 
 ```sh
 forgerail practice adopt --library "$LIB" --id team.spec --revision "$REV" \
   --workspace "$PROJECT" --workspace-identity "$IDENTITY" --operation feature.change
 ```
 
-Review the proposed owner, project file contents, scope and Profile diff. With project authorization, repeat the same command with `--apply "$PLAN_DIGEST"`. Save the application result outside the workspace when it contains a `creationReceipt`. An update or rollback uses the same command with a different fixed revision. Withdrawal uses `practice withdraw --workspace "$PROJECT" --workspace-identity "$IDENTITY" --operation feature.change --purpose feature-spec` followed by the same preview/apply sequence. To remove a last, Practice-created Profile supply `--creation-receipt "$SAVED_RESULT"`; upgrades and multi-practice withdrawals remain retractable as long as no unmanaged Profile state was added. Manual drift requires owner review. Snapshot files and personal revisions remain available for authorized management.
+Review the proposed owner, project file contents, scope and Profile diff. With project authorization, repeat the same command with `--apply "$PLAN_DIGEST"`. The application result contains the path of its private receipt in the library. An update or rollback uses the same command with a different fixed revision. Withdrawal uses `practice withdraw --workspace "$PROJECT" --workspace-identity "$IDENTITY" --operation feature.change --purpose feature-spec` followed by the same preview/apply sequence. Withdrawal finds the creation receipt in the selected library. To use a separately retained receipt, supply `--creation-receipt "$SAVED_RESULT"`; upgrades and multi-practice withdrawals remain retractable as long as no unmanaged Profile state was added. Manual drift requires owner review. Snapshot files and personal revisions remain available for authorized management.
 
 ## Existing Agent entry and single-source override
 

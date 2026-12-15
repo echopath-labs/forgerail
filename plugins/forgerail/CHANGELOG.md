@@ -4,6 +4,12 @@
 
 No shipping changes yet.
 
+## 0.3.0
+
+- Customize practices through the fifth public Skill or Studio. Preview and confirm multi-operation CLI adoption and withdrawal against the shared Markdown library.
+
+Launch Studio from the CLI, inspect project rules by operation, create original team practices, and preview and pin revisions across multiple operations.
+
 ## 0.2.1
 
 - Inspect project binding and CLI availability in Studio, choose recommended operations, and open a pinned selection from its chip.

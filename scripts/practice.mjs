@@ -1,9 +1,16 @@
 import { parseArgs } from "node:util";
-import { listStandards, pinned, standard, standardMetadata } from "./lib/practice-content.mjs";
+import { listStandards, pinned, standard, standardByPurpose, standardMetadata } from "./lib/practice-content.mjs";
 import { activePractices, changeSelection, resolveTask } from "./lib/practice-project.mjs";
+
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { createStudio } from './lib/studio-service.mjs';
 
 const scope = "workspace workspace-identity operation";
 const actions = {
+  overview: "workspace library",
   standard: "id",
   standards: "",
   active: "workspace operation purpose summary",
@@ -14,10 +21,18 @@ const actions = {
   import: "library id purpose title applicability file naming",
   edit: "library id base title applicability file naming working-digest",
   derive: "library id parent base title applicability file naming",
-  adopt: scope + " library id revision apply",
-  withdraw: scope + " purpose creation-receipt apply",
+  adopt: scope + " operations library id revision apply",
+  withdraw: scope + " operations library purpose creation-receipt apply",
   resolve: scope,
 };
+
+function describeChange(root, plan, selected) {
+  const baseline = standardByPurpose(plan.purpose);
+  const fallback = baseline && standard(root, baseline.id);
+  const before = plan.previousContent ?? fallback;
+  const after = selected || fallback;
+  return { ...plan, before: before?.markdown ?? '', after: after?.markdown ?? '' };
+}
 
 export async function practiceCommand(root, [action, ...args]) {
   if ((!action || action === "--help" || action === "help") && !args.length)
@@ -49,8 +64,71 @@ export async function practiceCommand(root, [action, ...args]) {
   }
   if (action === "active") return activePractices(o);
   if (action === "resolve") return resolveTask(o);
-  if (action === "withdraw") return changeSelection(root, o, null);
-  const { manage, fixed } = await import("./lib/practice-library.mjs");
-  if (action === "adopt") return changeSelection(root, o, fixed(o, root));
-  return manage(action, o, root);
+  const projectAction = ['overview', 'adopt', 'withdraw'].includes(action);
+  const workspace = projectAction ? await realpath(o.workspace ?? '.') : null;
+  const library = o.library ?? join(homedir(), '.forgerail', 'practices');
+  const studio = createStudio({ ...o, workspace, library });
+  try {
+    if (action === 'overview') {
+      const data = await studio.handlers.get('studio:bootstrap')();
+      const pins = data.active?.practices ?? [];
+      const official = new Set(data.standards.map(item => item.purpose));
+      return { ...data, baselines: data.standards.map(item => ({
+        ...item, scopes: data.active.baselineOperations[item.purpose].map(operation => {
+          const selected = pins.find(pin => pin.purpose === item.purpose && pin.operation === operation);
+          const unresolved = !data.active?.valid || data.active.unresolvedSelections?.some(pin =>
+            pin.purpose === item.purpose && (!pin.operation || pin.operation === operation));
+          return { operation, status: selected ? 'pinned' : unresolved ? 'unresolved' : 'default', selected };
+        }),
+      })), customPractices: pins.filter(pin => !official.has(pin.purpose)) };
+    }
+    const writingLibrary = ['create', 'import', 'edit', 'derive'].includes(action);
+    o.library = await studio.resolveLibraryPath(library, writingLibrary);
+    const { manage, fixed } = await import('./lib/practice-library.mjs');
+    if (!['adopt','withdraw'].includes(action)) {
+      if (action === 'list' && !values.library) return studio.handlers.get('studio:listLibrary')();
+      return manage(action, o, root);
+    }
+    o.workspace = workspace;
+    o['workspace-identity'] ??= await studio.ensureWorkspaceIdentity(workspace);
+    if (action === 'withdraw') o['creation-receipt'] ??= await studio.findCreationReceipt(workspace);
+    const record = action === 'adopt' ? fixed(o, root) : null;
+    if (!o.operations) {
+      if (action === 'adopt' && o.apply) return await studio.applyOne(o, o.apply);
+      const plan = changeSelection(root, o, record);
+      if (o.apply) return plan;
+      return { ...plan, changes: [describeChange(root, plan, record?.content)] };
+    }
+    const operations = o.operations.split(',').map(value => value.trim());
+    if (o.operation || operations.length > 64 || operations.some(value => !value) || new Set(operations).size !== operations.length)
+      throw new Error('Supply distinct operations using either --operation or --operations');
+    if (action === 'adopt') {
+      const preview = await studio.handlers.get('studio:previewAdopt')({ id: o.id, revision: o.revision, operations, isStandard: o.id.startsWith('standard.') });
+      if (!o.apply) return { ...preview, planDigest: preview.confirmation };
+      if (o.apply !== preview.confirmation) throw new Error('stale or mismatched practice preview');
+      return await studio.handlers.get('studio:applyAdopt')(o.apply);
+    }
+    const plans = operations.map(operation => changeSelection(root, { ...o, operation, apply: undefined }, null));
+    const aggregate = changeSelection(root, { ...o, operation: operations[0], apply: undefined }, null, operations.slice(1));
+    if (plans.some(plan => plan.profileDiff.before !== aggregate.profileDiff.before))
+      throw new Error('Project changed. Preview again.');
+    const planDigest = createHash('sha256').update(JSON.stringify([aggregate.planDigest, ...plans.map(plan => plan.planDigest)])).digest('hex');
+    const changes = plans.map(plan => describeChange(root, plan));
+    if (!o.apply) return { status: 'preview', planDigest, changes, profileDiff: aggregate.profileDiff };
+    if (o.apply !== planDigest) throw new Error('stale or mismatched practice preview');
+    let expected = plans[0].profileDiff.before;
+    const results = [];
+    for (const plan of plans) {
+      const opts = { ...o, operation: plan.operation, apply: undefined };
+      try {
+        const fresh = changeSelection(root, opts, null);
+        if (fresh.profileDiff.before !== expected || fresh.previous !== plan.previous ||
+            JSON.stringify([fresh.namingBefore, fresh.namingAfter, fresh.higherPriorityNaming]) !==
+            JSON.stringify([plan.namingBefore, plan.namingAfter, plan.higherPriorityNaming])) throw new Error('Project changed. Preview again.');
+        results.push(changeSelection(root, { ...opts, apply: fresh.planDigest }, null));
+        expected = fresh.profileDiff.after;
+      } catch (error) { throw new Error('Applied ' + results.length + '/' + plans.length + '. ' + error.message); }
+    }
+    return { status: 'withdrawn', results };
+  } finally { await studio.close(); }
 }

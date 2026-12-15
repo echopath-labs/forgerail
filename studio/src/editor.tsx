@@ -1,7 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { connectWebStudio } from './web-bridge';
 import { catalogTranslations, operationLabels } from './catalog-translations';
+
+connectWebStudio();
 
 type Naming = {
   prefixes: {
@@ -64,6 +67,8 @@ type PracticeRecord = {
 };
 
 type ActiveSummary = {
+  baselineOperations?: Record<string, string[]>;
+  branchPrefixes?: Record<string, Naming["prefixes"] | null>;
   valid: boolean;
   status: string;
   reason?: string;
@@ -74,6 +79,8 @@ type ActiveSummary = {
     operation: string;
     revision: string;
     title: string;
+    prefixes?: Naming["prefixes"];
+    ruleSummary?: string;
     replacesReference?: string;
   }>;
   unresolvedSelections?: Array<{
@@ -83,7 +90,8 @@ type ActiveSummary = {
   }>;
 };
 
-type AdoptPlan = {
+type NamingReview = { namingBefore?: Naming | null; namingAfter?: Naming | null };
+type AdoptPlan = NamingReview & {
   workspace: string;
   operation: string;
   purpose: string;
@@ -92,6 +100,8 @@ type AdoptPlan = {
   replacesReference?: string;
   higherPriorityNaming?: { prefixes?: unknown; sources?: string[] };
   planDigest: string;
+  confirmation: string;
+  changes: Array<NamingReview & {operation: string; previous: string | null; selected: string; before: string; after: string; higherPriorityNaming?: unknown}>;
 };
 
 type Readiness = { binding: string; version: string | null; supportsPracticeSelection: boolean; cliOnPath: boolean };
@@ -109,6 +119,7 @@ type BootstrapData = ProjectStatus & {
 declare global {
   interface Window {
     studio: {
+      nativePicker: boolean;
       setLanguage(language: Language): Promise<void>;
       readActive(payload: {purpose: string; operation: string; revision: string}): Promise<PracticeRecord>;
       copySetupGuidance(): Promise<void>;
@@ -117,6 +128,7 @@ declare global {
       readStandard(id: string): Promise<PracticeRecord>;
       listLibrary(): Promise<LibraryItem[]>;
       readPractice(id: string): Promise<PracticeRecord>;
+      create(payload: {id: string; purpose: string; title: string; applicability: string; markdown: string}): Promise<PracticeRecord>;
       derive(payload: {
         parent: string;
         base: string;
@@ -134,18 +146,19 @@ declare global {
         applicability?: string;
         naming?: Naming | null;
       }): Promise<PracticeRecord>;
-      pickLibrary(): Promise<{ library: string; libraryItems: LibraryItem[] } | null>;
-      pickWorkspace(): Promise<{ workspace: string } & ProjectStatus | null>;
+      pickLibrary(raw?: string): Promise<{ library: string; libraryItems: LibraryItem[] } | null>;
+      pickWorkspace(raw?: string): Promise<{ workspace: string } & ProjectStatus | null>;
       workspaceStatus(): Promise<ProjectStatus>;
       previewAdopt(payload: {
         id: string;
         revision: string;
         operation: string;
+        operations?: string[];
         isStandard: boolean;
       }): Promise<AdoptPlan>;
-      applyAdopt(): Promise<{ receiptPath: string; result: unknown; active: ActiveSummary }>;
+      applyAdopt(confirmation: string): Promise<{ receiptPath: string; result: unknown; active: ActiveSummary }>;
       previewWithdraw(payload: { purpose: string; operation: string }): Promise<AdoptPlan>;
-      applyWithdraw(): Promise<{ result: unknown; active: ActiveSummary }>;
+      applyWithdraw(digest: string): Promise<{ result: unknown; active: ActiveSummary }>;
     };
   }
 }
@@ -406,6 +419,13 @@ function StudioApp() {
     return saved === 'en' || saved === 'ja' ? saved : 'zh-CN';
   });
   const t = (zh: string, en: string, ja: string) => language === 'en' ? en : language === 'ja' ? ja : zh;
+  function renderNaming({ namingBefore, namingAfter }: NamingReview) {
+    if (namingBefore === undefined && namingAfter === undefined) return null;
+    return <p>{t('生效分支前缀', 'Effective branch prefixes', '有効なブランチ接頭辞')} · {[namingBefore, namingAfter].map(naming => naming
+      ? Object.entries(naming.prefixes).map(([kind, prefixes]) => kind + ' ' + prefixes.join(', ')).join(' · ')
+      : t('未解析','Unresolved','未解決')).join(' → ')}</p>;
+  }
+
   const catalogLabel = (source: string) => {
     const pair = catalogTranslations[source];
     return pair ? t(source, pair[0], pair[1]) : source;
@@ -445,6 +465,13 @@ function StudioApp() {
   const [deriveId, setDeriveId] = useState('');
   const [deriveTitle, setDeriveTitle] = useState('');
 
+  const [workspaceInput, setWorkspaceInput] = useState('');
+  const [libraryInput, setLibraryInput] = useState('');
+  const [extraOperations, setExtraOperations] = useState<string[]>([]);
+  const [overview, setOverview] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const catalogOperations = [...new Set(standards.flatMap(std => std.operations))];
+  const customPins = activeSummary?.practices?.filter(pin => !standards.some(std => std.purpose === pin.purpose)) ?? [];
   const [operationInput, setOperationInput] = useState('');
   const [adoptPlan, setAdoptPlan] = useState<AdoptPlan | null>(null);
   const [withdrawPlan, setWithdrawPlan] = useState<AdoptPlan | null>(null);
@@ -522,6 +549,7 @@ function StudioApp() {
     fallbackOperation: string | null,
     autoEdit = false
   ) {
+    setExtraOperations([]);
     setSelectedKind(kind);
     setSelectedRecord(record);
     setLoadedWorkingDigest(undefined);
@@ -686,6 +714,21 @@ function StudioApp() {
     });
   }
 
+  async function createOriginal(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const field = (key: string) => String(form.get(key) || '').trim();
+    await run(async () => {
+      const record = await window.studio.create({ id: field('id'), purpose: field('purpose'), title: field('title'),
+        applicability: field('applicability'), markdown: field('markdown') });
+      setLibraryItems(await window.studio.listLibrary());
+      applyRecordSelection('custom', record, standardByPurpose, 'feature.change', false);
+      setOfficialBaseRecord(null);
+      setCreating(false);
+      setOverview(false);
+    });
+  }
+
   async function handleSave() {
     if (!selectedRecord || selectedKind !== 'custom') return;
     await run(async () => {
@@ -722,11 +765,11 @@ function StudioApp() {
     });
   }
 
-  async function handlePickLibrary() {
+  async function handlePickLibrary(raw?: string) {
     if (!confirmDiscard()) return;
     await run(async () => {
       const first = await window.studio.readStandard(standards[0].id);
-      const picked = await window.studio.pickLibrary();
+      const picked = await window.studio.pickLibrary(raw);
       if (!picked) return;
       setLibraryPath(picked.library);
       setLibraryItems(picked.libraryItems);
@@ -736,9 +779,9 @@ function StudioApp() {
     });
   }
 
-  async function handlePickWorkspace() {
+  async function handlePickWorkspace(raw?: string) {
     await run(async () => {
-      const picked = await window.studio.pickWorkspace();
+      const picked = await window.studio.pickWorkspace(raw);
       if (!picked) return;
       if (selectedKind === 'snapshot') {
         const std = currentCatalog ?? standards[0];
@@ -762,6 +805,7 @@ function StudioApp() {
         id: selectedRecord.content.id,
         revision: selectedRecord.revision,
         operation: operationInput.trim(),
+        operations: [...new Set([operationInput.trim(), ...extraOperations])],
         isStandard: selectedKind === 'standard',
       });
       setWithdrawPlan(null);
@@ -772,7 +816,14 @@ function StudioApp() {
 
   async function handleApplyAdopt() {
     await run(async () => {
-      const { receiptPath, active } = await window.studio.applyAdopt();
+      let applied;
+      try { applied = await window.studio.applyAdopt(adoptPlan!.confirmation); }
+      catch (error) {
+        setAdoptPlan(null);
+        setActiveSummary((await window.studio.workspaceStatus()).active);
+        throw error;
+      }
+      const { receiptPath, active } = applied;
       setAdoptPlan(null);
       setActiveSummary(active);
       setStatus({ kind: 'info', text: t(`已采纳 · 回执 ${receiptPath}`, `Adopted · Receipt ${receiptPath}`, `採用しました · 受領記録 ${receiptPath}`) });
@@ -790,7 +841,7 @@ function StudioApp() {
 
   async function handleApplyWithdraw() {
     await run(async () => {
-      const { active } = await window.studio.applyWithdraw();
+      const { active } = await window.studio.applyWithdraw(withdrawPlan!.planDigest);
       setWithdrawPlan(null);
       setActiveSummary(active);
       if (selectedKind === 'snapshot') {
@@ -891,7 +942,7 @@ function StudioApp() {
             </div>
           ))}
           {legacyItems.length > 0 && (
-            <div className="nav-section"><div className="nav-heading">{t("其他已有方案", "Other existing practices", "その他の既存プラクティス")}</div>{legacyItems.map(variantButton)}</div>
+            <div className="nav-section"><div className="nav-heading">{t("团队自定义约束", "Custom team practices", "チーム独自の制約")}</div>{legacyItems.map(variantButton)}</div>
           )}
         </nav>
 
@@ -899,9 +950,12 @@ function StudioApp() {
           <div className="sidebar-path" title={libraryPath}>
             {t("个人库：", "Library: ", "ライブラリ：")}{libraryPath || t('加载中...', "Loading…", "読み込み中…")}
           </div>
+          <button disabled={busy} onClick={() => { if (confirmDiscard()) setCreating(true); }}>{t('新建自定义约束', 'New custom practice', '独自の制約を作成')}</button>
           <div className="sidebar-actions">
-            <button disabled={busy} onClick={() => void handlePickLibrary()}>
-              {t("切换个人库", "Switch library", "ライブラリを切り替え")}</button>
+            <div className="path-connect"><input aria-label={t('个人约束库路径', 'Library path', 'パス')} placeholder={libraryPath || '/…'} value={libraryInput} onChange={event => setLibraryInput(event.target.value)} />
+              <button disabled={busy || !libraryInput.trim()} onClick={() => void handlePickLibrary(libraryInput.trim())}>{t('连接', 'Connect', '接続')}</button>
+              {window.studio.nativePicker && <button disabled={busy} onClick={() => void handlePickLibrary()}>
+              {t("切换个人库", "Switch library", "ライブラリを切り替え")}</button>}</div>
 
           </div>
         </div>
@@ -918,6 +972,7 @@ function StudioApp() {
             </strong>
           </div>
           <div className="topbar-right">
+            {workspacePath && <button aria-expanded={overview} onClick={() => setOverview(!overview)}>{t('项目约束全景', 'Project overview', 'プロジェクト概要')}</button>}
             <label className="language-picker" title={t('界面语言', 'Interface language', '表示言語')}>
               <span aria-hidden="true">🌐</span>
               <select aria-label={t('界面语言', 'Interface language', '表示言語')} value={language}
@@ -933,6 +988,37 @@ function StudioApp() {
 
         <div className="scroll">
           <div className="content-wrap">
+            {creating && <form className="panel custom-form" onSubmit={event => void createOriginal(event)}>
+              <h2>{t('新建自定义约束','New custom practice','独自の制約を作成')}</h2>
+              <label>ID<input required name="id" pattern="[a-z][a-z0-9.\-]{0,63}" placeholder="team.frontend" /></label>
+              <label>Purpose<input required name="purpose" pattern="[a-z][a-z0-9.\-]{0,63}" placeholder="design-system" /></label>
+              <label>{t('标题','Title','タイトル')}<input required name="title" /></label>
+              <label>{t('适用范围','Applicability','適用範囲')}<input required name="applicability" /></label>
+              <label>Markdown<textarea required name="markdown" /></label>
+              <button disabled={busy}>{t('创建修订','Create revision','リビジョンを作成')}</button>
+              <button type="button" disabled={busy} onClick={() => setCreating(false)}>{t('取消','Cancel','キャンセル')}</button>
+            </form>}
+            {overview && workspacePath && <section className="panel overview"><h2>{t('项目约束全景', 'Project overview', 'プロジェクト概要')}</h2>
+              <p className="readiness-strip" title={workspacePath}>{workspacePath.split(/[\\/]/).pop() || workspacePath} · {bindingLabel} {readiness?.version} · CLI PATH {readiness?.cliOnPath ? '✓' : '×'}</p>
+              <h3>{t('内置官方工程基线','Official baselines','公式標準')}</h3>
+              <div className="overview-grid">{standards.map(std => <article key={std.id}><strong>{catalogLabel(std.displayNameZh)}</strong>
+                <p>{catalogLabel(std.summaryZh)}</p>
+                {(activeSummary?.baselineOperations?.[std.purpose] ?? std.operations).map(op => {
+                  const pin = activeSummary?.practices?.find(p => p.purpose === std.purpose && p.operation === op);
+                  const unresolved = activeSummary?.unresolvedSelections?.some(item =>
+                    item.purpose === std.purpose && (!item.operation || item.operation === op));
+                  const verified = activeSummary?.valid && !unresolved;
+                  const prefixes = std.withNaming ? activeSummary?.branchPrefixes?.[op] ?? pin?.prefixes : undefined;
+                  return <div className="operation-row" key={op}><button disabled={busy} onClick={() => { setOverview(false); void (pin ? selectActive(pin) : selectStandard(std.id, standards, op)); }}>{op} · <span className={pin ? "state-pill pinned" : verified ? "state-pill" : "state-pill pending"}>{pin ? pin.title + ' · ' + pin.revision.slice(0,12) : verified ? t('官方默认','Official baseline','公式標準') : t('待核验','Unverified','未確認')}</span></button>
+                    {prefixes && <small>{Object.entries(prefixes).map(([kind, values]) => kind + ' ' + values.join(', ')).join(' · ')}</small>}
+                    {pin?.ruleSummary && <small>{pin.ruleSummary}</small>}
+                    {pin && <button disabled={busy} onClick={() => {setOverview(false); void handlePreviewWithdraw(pin.purpose, op);}}>{t('恢复默认','Restore default','標準に戻す')}</button>}</div>;
+                })}</article>)}</div>
+              {customPins.length > 0 && <section><h3>{t('团队自定义扩展约束','Custom practices','チーム独自の制約')}</h3>
+                {customPins.map(pin => <div className="operation-row" key={pin.purpose + ':' + pin.operation}>
+                  <button disabled={busy} onClick={() => {setOverview(false); void selectActive(pin);}}>{pin.purpose} · {pin.operation} · <span className="state-pill pinned">{pin.title} · {pin.revision.slice(0,12)}</span></button>
+                  <button disabled={busy} onClick={() => {setOverview(false); void handlePreviewWithdraw(pin.purpose, pin.operation);}}>{t('撤销','Withdraw','解除')}</button></div>)}</section>}
+            </section>}
             {status && (
               <output
                 role="status"
@@ -1210,9 +1296,11 @@ function StudioApp() {
                         </span>
                       </div>
                     </div>
-                    <button disabled={busy} onClick={() => void handlePickWorkspace()}>
+                    <div className="path-connect"><input aria-label={t('项目工作区路径', 'Workspace path', 'パス')} placeholder={workspacePath || '/…'} value={workspaceInput} onChange={event => setWorkspaceInput(event.target.value)} />
+              <button disabled={busy || !workspaceInput.trim()} onClick={() => void handlePickWorkspace(workspaceInput.trim())}>{t('连接', 'Connect', '接続')}</button>
+              {window.studio.nativePicker && <button disabled={busy} onClick={() => void handlePickWorkspace()}>
                       {workspacePath ? t('切换项目目录', "Switch project", "プロジェクトを切り替え") : t('选择项目目录', "Choose project", "プロジェクトを選択")}
-                    </button>
+                    </button>}</div>
                   </div>
 
                   {workspacePath && readiness && <div className="project-readiness">
@@ -1261,6 +1349,9 @@ function StudioApp() {
 
                       <div className="form-grid" style={{ alignItems: 'end' }}>
                         <div className="field">
+                          <fieldset disabled={busy || viewMode === 'edit'}><legend>{t('批量采纳','Batch adopt','一括採用')}</legend>
+                          {(currentCatalog?.operations ?? catalogOperations).map(op => <label key={op}><input type="checkbox" checked={operationInput === op || extraOperations.includes(op)} disabled={operationInput === op}
+                            onChange={event => {setAdoptPlan(null); setExtraOperations(event.target.checked ? [...extraOperations, op] : extraOperations.filter(value => value !== op));}} />{op}</label>)}</fieldset>
                           <label htmlFor="operation-input">{t("适用操作（operation）", "Operation", "対象操作")}</label>
                           {currentCatalog && <select aria-label={t('推荐操作', 'Recommended operations', '推奨操作')}
                             disabled={busy || viewMode === 'edit'} value={currentCatalog.operations.includes(operationInput) ? operationInput : ''}
@@ -1300,17 +1391,17 @@ function StudioApp() {
                   {adoptPlan && (
                     <div className="panel" style={{ background: 'var(--surface-alt)', marginBottom: 0 }}>
                       <h2>{t("核对项目采纳变更", "Review adoption", "採用内容の確認")}</h2>
+                      {adoptPlan.changes.map(change => <details key={change.operation}><summary>{change.operation} · {change.previous?.slice(0,12) || (currentCatalog ? t('官方默认','Official baseline','公式標準') : t('未采纳','Not adopted','未採用'))} → {change.selected.slice(0,12)}</summary>
+                        {renderDiff(computeLineDiff(change.before, change.after))}
+                        {renderNaming(change)}
+                        {Boolean(change.higherPriorityNaming) && <pre>{JSON.stringify(change.higherPriorityNaming)}</pre>}
+                      </details>)}
                       <dl className="review-dl">
                         <dt>{t("目标工作区", "Workspace", "ワークスペース")}</dt>
                         <dd>{adoptPlan.workspace}</dd>
                         <dt>{t("场景与操作", "Purpose and operation", "用途と操作")}</dt>
                         <dd>
-                          {adoptPlan.purpose} · {adoptPlan.operation}
-                        </dd>
-                        <dt>{t("修订变更", "Revision change", "リビジョンの変更")}</dt>
-                        <dd>
-                          {adoptPlan.previous ? adoptPlan.previous.slice(0, 12) : t('未采纳', "Not adopted", "未採用")} →{' '}
-                          {adoptPlan.selected?.slice(0, 12)}
+                          {adoptPlan.purpose} · {adoptPlan.changes.map(change => change.operation).join(', ')}
                         </dd>
                         {adoptPlan.replacesReference && (
                           <>
@@ -1321,9 +1412,9 @@ function StudioApp() {
                           </>
                         )}
                       </dl>
-                      {Boolean(adoptPlan.higherPriorityNaming) && (
+                      {adoptPlan.changes.some(change => change.higherPriorityNaming) && (
                         <p className="banner banner-warn" style={{ margin: '8px 0' }}>
-                          {t("该项目存在更高优先级的命名规则，应用后分支前缀将受项目规则覆盖（正文指导仍完整生效）。", "A higher-priority project rule determines the branch prefixes. The practice text still applies.", "ブランチ接頭辞には優先度の高いプロジェクト規則が適用されます。本文は引き続き有効です。")}</p>
+                          {t("部分操作受更高优先级的项目命名规则约束。请逐项核对生效前缀。", "Check each operation for prefixes set by higher-priority project rules.", "ブランチ接頭辞には優先度の高いプロジェクト規則が適用されます。本文は引き続き有効です。")}</p>
                       )}
                       <details style={{ marginBottom: 12 }}>
                         <summary style={{ cursor: 'pointer', fontSize: 12 }}>{t("展开完整变更计划 JSON", "Show full plan (JSON)", "変更計画の全体を表示（JSON）")}</summary>
@@ -1349,8 +1440,11 @@ function StudioApp() {
                           {withdrawPlan.purpose} · {withdrawPlan.operation}
                         </dd>
                         <dt>{t("当前修订", "Current revision", "現在のリビジョン")}</dt>
-                        <dd>{withdrawPlan.previous?.slice(0, 12)} {t("→ 恢复默认", "→ default", "→ 既定値")}</dd>
+                        <dd>{withdrawPlan.previous?.slice(0, 12)} {withdrawPlan.replacesReference
+                          ? t("→ 恢复默认", "→ default", "→ 既定値")
+                          : t("→ 未采纳", "→ Not adopted", "→ 未採用")}</dd>
                       </dl>
+                      {renderNaming(withdrawPlan)}
                       <details style={{ marginBottom: 12 }}>
                         <summary style={{ cursor: 'pointer', fontSize: 12 }}>{t("展开完整撤销计划 JSON", "Show withdrawal plan (JSON)", "解除計画の全体を表示（JSON）")}</summary>
                         <pre>{JSON.stringify(withdrawPlan, null, 2)}</pre>

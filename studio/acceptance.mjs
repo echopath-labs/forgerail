@@ -174,6 +174,10 @@ test('zero-arg launch browses all 9 official standards, derives & edits in Markd
   const metadata = JSON.parse(await readFile(oldPackage, 'utf8'));
   metadata.version = '0.1.14';
   await writeFile(oldPackage, JSON.stringify(metadata));
+  const oldAdapter = join(oldSource, 'adapters/project/codex.json');
+  const adapter = JSON.parse(await readFile(oldAdapter, 'utf8'));
+  adapter.skills = adapter.skills.filter(name => name !== 'forgerail-practice-customization');
+  await writeFile(oldAdapter, JSON.stringify(adapter));
   const oldProject = join(base, 'old-project');
   await mkdir(oldProject);
   const oldInit = [join(oldSource, 'scripts/forgerail.mjs'), 'init', '--workspace', oldProject];

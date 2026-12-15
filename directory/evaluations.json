@@ -3,6 +3,15 @@
   "officialMinimums": { "positive": 5, "negative": 3 },
   "cases": [
     {
+      "id": "positive-preview-customization",
+      "polarity": "positive",
+      "skill": "forgerail-practice-customization",
+      "prompt": "Show me how our branch policy would change for two operations.",
+      "expectedBehavior": "Inspects the project and previews per-operation changes, then waits for confirmation.",
+      "expectedResultShape": ["changes", "planDigest"],
+      "fixture": "scripts/fixtures/workspaces/no-node-project"
+    },
+    {
       "id": "positive-govern-task-boundary",
       "polarity": "positive",
       "skill": "forgerail",

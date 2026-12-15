@@ -5,6 +5,7 @@ import { applyProject, planProject, projectProfilePreflightBindingIds } from "./
 import {
   projectSourcePrecedence,
   loadProjectProfile,
+  previewPracticeProfile,
   discoverProjectProfile,
   projectProfilePath,
   verifyProjectWorkspaceIdentity,
@@ -94,13 +95,18 @@ function activeRecord(workspace, profile, selection, operation) {
   return record;
 }
 
-function scopedNaming(workspace, identity, profile, operation) {
-  const loaded = loadProjectProfile({
+function scopedNaming(workspace, identity, profile, operation, snapshot = null) {
+  if (!profile) {
+    const loaded = { status: "not-adopted" };
+    return { loaded, policy: resolveBranchPolicy({ loadedProfile: loaded, operationId: operation }) };
+  }
+  const resolve = snapshot ? previewPracticeProfile : loadProjectProfile;
+  const loaded = resolve({
     workspace,
     workspaceIdentity: identity,
     discoverySnapshot: { status: "discovered", workspace, declaration: profile },
     practiceOperation: operation,
-  });
+  }, snapshot);
   const policy = resolveBranchPolicy({
     loadedProfile: loaded,
     operationId: operation,
@@ -184,6 +190,37 @@ export function resolveTask(o) {
   }
 }
 
+function declaredLocalIdentity(workspace, profile) {
+  const observedAt = new Date().toISOString();
+  return {
+    schemaVersion: "1.0",
+    workspaceIdentityId: profile.workspaceIdentityId,
+    canonicalRootLocator: workspace,
+    observedAt,
+    boundaryClaims: [
+      {
+        providerId: "local",
+        kind: "explicit-workspace",
+        identity: profile.workspaceIdentityId,
+        observedAt,
+      },
+    ],
+  };
+}
+
+// Studio needs the effective project policy even when no Practice is pinned.
+export function projectBranchPrefixes(workspace, operations) {
+  const found = discoverProjectProfile(workspace);
+  const profile = found.declaration;
+  const identity = found.status === "discovered" ? declaredLocalIdentity(found.workspace, profile) : null;
+  return Object.fromEntries(operations.map(operation => {
+    const policy = identity
+      ? scopedNaming(found.workspace, identity, profile, operation).policy
+      : resolveBranchPolicy({ loadedProfile: found, operationId: operation });
+    return [operation, policy.status === "resolved" ? policy.prefixes : null];
+  }));
+}
+
 // Lightweight read-only lookup for normal task execution: verifies active project
 // snapshots and Profile integrity without requiring a pre-created identity file.
 export function activePractices(o) {
@@ -211,21 +248,7 @@ export function activePractices(o) {
     }
     if (found.status !== "discovered") throw new SelectionError("profile-unavailable");
     const profile = found.declaration;
-    const observedAt = new Date().toISOString();
-    const localIdentity = {
-      schemaVersion: "1.0",
-      workspaceIdentityId: profile.workspaceIdentityId,
-      canonicalRootLocator: workspace,
-      observedAt,
-      boundaryClaims: [
-        {
-          providerId: "local",
-          kind: "explicit-workspace",
-          identity: profile.workspaceIdentityId,
-          observedAt,
-        },
-      ],
-    };
+    const localIdentity = declaredLocalIdentity(workspace, profile);
     const selections = profile.claims.filter((c) => {
       if (!c.ruleKey.startsWith(selectionPrefix)) return false;
       if (purposeFilter && c.ruleKey !== selectionPrefix + purposeFilter) return false;
@@ -312,7 +335,8 @@ export function activePractices(o) {
   }
 }
 
-export function changeSelection(root, o, record) {
+export function changeSelection(root, o, record, additionalOperations = [], prepareReceipt) {
+  if (additionalOperations.length && o.apply) throw new Error("aggregate selection is preview-only");
   const { workspace, identity, profile } = context(o);
   const purpose = identifier(record ? record.content.purpose : o.purpose);
   const operation = o.operation;
@@ -336,21 +360,26 @@ export function changeSelection(root, o, record) {
   const priorText = readProjectFile(workspace, projectProfilePath);
   if (!isDeepStrictEqual(priorText === null ? null : JSON.parse(priorText), profile))
     throw new Error("Profile changed; preview again");
-  const old = next.claims.filter(
-    (c) => c.ruleKey === selectionPrefix + purpose && c.operationIds.includes(operation)
-  );
-  if (old.length > 1) throw new Error("ambiguous practice selection");
   let previous = null;
-  if (old.length) {
-    const [selection] = old;
-    previous = activeRecord(workspace, profile, selection, operation);
-    next.sources = next.sources.filter((s) => s.sourceId !== selection.sourceId);
-    next.claims = next.claims.filter((c) => c.sourceId !== selection.sourceId);
-  } else if (!record) throw new Error("no selected revision in this scope");
+  const targets = [operation, ...additionalOperations];
+  for (const target of targets) {
+    identifier(target);
+    const matches = next.claims.filter(c => c.ruleKey === selectionPrefix + purpose && c.operationIds.includes(target));
+    if (matches.length > 1) throw new Error("ambiguous practice selection");
+    if (!matches.length) {
+      if (!record) throw new Error("no selected revision in this scope");
+      continue;
+    }
+    const [selection] = matches;
+    const prior = activeRecord(workspace, profile, selection, target);
+    if (target === operation) previous = prior;
+    next.sources = next.sources.filter(source => source.sourceId !== selection.sourceId);
+    next.claims = next.claims.filter(claim => claim.sourceId !== selection.sourceId);
+  }
 
   let snapshot = null;
-  if (record) {
-    const { source, claims } = entries(purpose, operation, record);
+  for (const target of record ? targets : []) {
+    const { source, claims } = entries(purpose, target, record);
     if (
       next.sources.some((s) => s.sourceId === source.sourceId) ||
       next.claims.some((c) => claims.some((n) => n.claimId === c.claimId))
@@ -362,7 +391,7 @@ export function changeSelection(root, o, record) {
         const sourceKind = next.sources.find((s) => s.sourceId === c.sourceId)?.sourceKind;
         return (
           c.ruleKey === "git.branch.naming" &&
-          c.operationIds.includes(operation) &&
+          c.operationIds.includes(target) &&
           projectSourcePrecedence[sourceKind] === "project-record" &&
           !isDeepStrictEqual(c.normalizedValue, record.content.naming)
         );
@@ -402,8 +431,24 @@ export function changeSelection(root, o, record) {
   if (plan.operations[0].before !== priorText) throw new Error("stale selection; preview again");
   if (!removeProfile && projectProfilePreflightBindingIds(priorText, options.profileCandidateText).length)
     throw new Error("selection requires separate project provider rebind");
+  const naming = {};
+  if (purpose === "git-flow") {
+    const before = scopedNaming(workspace, identity, profile, operation);
+    const after = scopedNaming(workspace, identity, removeProfile ? null : next, operation, snapshot);
+    const effective = ({ policy }) => policy.status === "resolved" ? { prefixes: policy.prefixes } : null;
+    naming.namingBefore = effective(before);
+    naming.namingAfter = effective(after);
+    const higher = (after.loaded.governanceSources ?? []).filter(s =>
+      after.policy.sourceIds.includes(s.sourceId) &&
+      ["workspace-instructions", "project-automation"].includes(s.precedenceClass));
+    if (higher.length) naming.higherPriorityNaming = {
+      sources: higher.map(s => s.sourceId),
+      status: after.policy.status,
+      prefixes: after.policy.prefixes,
+    };
+  }
   const planDigest = hash(
-    json([plan.planSha256, purpose, operation, previous?.revision ?? null, record?.revision ?? null])
+    json([plan.planSha256, purpose, operation, previous?.revision ?? null, record?.revision ?? null, naming])
   );
   const preview = {
     valid: true,
@@ -414,35 +459,16 @@ export function changeSelection(root, o, record) {
     taskEntry: `forgerail practice active --workspace <actual-owner> --purpose ${purpose} --operation ${operation}`,
     strictTaskEntry: `forgerail practice resolve --workspace <actual-owner> --workspace-identity <owner-evidence> --operation ${operation}`,
     previous: previous?.revision ?? null,
+    previousContent: previous?.content ?? null,
     selected: record?.revision ?? null,
     snapshot,
     planDigest,
     profileDiff: plan.operations[0],
+    ...naming,
   };
-  if (record?.content.naming && profile) {
-    const { loaded, policy } = scopedNaming(workspace, identity, profile, operation);
-    const higher = loaded.governanceSources.filter(
-      (s) =>
-        policy.sourceIds.includes(s.sourceId) &&
-        ["workspace-instructions", "project-automation"].includes(s.precedenceClass)
-    );
-    if (higher.length) {
-      preview.higherPriorityNaming = {
-        sources: higher.map((s) => s.sourceId),
-        status: policy.status,
-        prefixes: policy.prefixes,
-      };
-    }
-  }
   if (!o.apply) return { ...preview, status: "preview" };
   if (o.apply !== planDigest) throw new Error("stale or mismatched practice preview");
-  if (snapshot) {
-    const existing = readProjectFile(workspace, snapshot.path);
-    if (existing === null) applyProjectFile(workspace, snapshot.path, null, snapshot.text, {}, workspaceHash);
-    else if (existing !== snapshot.text) throw new Error("immutable snapshot collision");
-  }
-  applyProject(root, workspace, action, plan.planSha256, options);
-  return {
+  const result = {
     valid: true,
     status: record ? "adopted" : "withdrawn",
     planDigest,
@@ -460,4 +486,14 @@ export function changeSelection(root, o, record) {
         }
       : {}),
   };
+  // Only a validated apply can prepare creation evidence. It must survive
+  // interruption between the project commit and receipt finalization.
+  prepareReceipt?.(result);
+  if (snapshot) {
+    const existing = readProjectFile(workspace, snapshot.path);
+    if (existing === null) applyProjectFile(workspace, snapshot.path, null, snapshot.text, {}, workspaceHash);
+    else if (existing !== snapshot.text) throw new Error("immutable snapshot collision");
+  }
+  applyProject(root, workspace, action, plan.planSha256, options);
+  return result;
 }

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Practice Customization"
+  short_description: "Inspect, customize and pin project engineering practices."
+  default_prompt: "Use $forgerail-practice-customization to preview engineering practice changes."
+policy:
+  allow_implicit_invocation: true

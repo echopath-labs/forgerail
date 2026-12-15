@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "candidateType": "openai-universal-plugin-directory",
   "submissionType": "skills_only",
-  "status": "local_021_candidate",
+  "status": "local_030_candidate",
   "approval": {
     "type": "submission_approval",
     "status": "not_granted"
@@ -16,12 +16,13 @@
   },
   "plugin": {
     "id": "forgerail",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "manifest": ".codex-plugin/plugin.json",
     "skills": [
       "forgerail",
       "forgerail-workspace-diagnosis",
       "workspace-health-review",
+      "forgerail-practice-customization",
       "architecture-convergence-audit"
     ],
     "mcpServers": [],
@@ -39,11 +40,11 @@
     },
     "shortDescription": {
       "state": "candidate",
-      "value": "Engineering guidance and guardrails for coding agents."
+      "value": "Visual engineering workbench for coding agents."
     },
     "longDescription": {
       "state": "candidate",
-      "value": "ForgeRail helps coding agents diagnose a workspace, select explicit governance boundaries, review workspace health, and find duplicated architecture ownership. Its Skills are available without adding Node.js, package.json, or persistent ForgeRail state to the project."
+      "value": "Customize coding agent guidelines and ADR policies in Studio. Pin revisions by project and operation."
     },
     "category": {
       "state": "confirmed_by_user",
@@ -103,8 +104,8 @@
   },
   "releaseNotes": {
     "state": "candidate",
-    "path": "./directory/release-notes-0.2.1.md",
-    "value": "ForgeRail 0.2.1: Studio project readiness, operation presets and draft previews. Publication status is recorded by npm and the versioned GitHub Release. Directory submission remains deferred and unapproved."
+    "path": "./directory/release-notes-0.3.0.md",
+    "value": "ForgeRail 0.3.0: Studio project readiness, operation presets and draft previews. Publication status is recorded by npm and the versioned GitHub Release. Directory submission remains deferred and unapproved."
   },
   "evaluationFile": "./directory/evaluations.json",
   "unresolvedGates": [
